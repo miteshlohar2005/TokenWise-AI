@@ -8,7 +8,6 @@ import {
   Cpu,
   Gauge,
   HardDrive,
-  Info,
   Layers,
   Plus,
   RotateCcw,
@@ -22,6 +21,7 @@ import type { z } from "zod";
 import {
   costFormSchemaWithValidation,
   defaultModels,
+  isModelSupportedForProvider,
   providerModels,
   type CostFormSchema,
 } from "../../forms/cost-form.schema";
@@ -35,9 +35,11 @@ import {
   PROVIDER_LABELS,
   cn,
   formatCompactNumber,
+  formatCompactTokenCount,
 } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { FormField } from "../ui/FormField";
+import { CalculateSavingsPanel } from "./CalculateSavingsPanel";
 import { WorkloadCard } from "./WorkloadCard";
 
 type PersistenceBadgeState =
@@ -93,6 +95,7 @@ export function OptimizerWorkspace() {
     getValues,
     setValue,
     reset,
+    trigger,
     watch,
     formState: { errors, submitCount },
   } = useForm<z.input<typeof costFormSchemaWithValidation>, unknown, CostFormSchema>({
@@ -168,6 +171,14 @@ export function OptimizerWorkspace() {
       skipNextSaveRef.current = true;
       setWorkloads(loaded.state.workloads);
       reset(loaded.state.draft);
+      if (
+        !isModelSupportedForProvider(
+          loaded.state.draft.provider,
+          loaded.state.draft.model
+        )
+      ) {
+        void trigger("model");
+      }
       setPersistence({
         kind: "restored",
         label: "Draft restored",
@@ -192,7 +203,7 @@ export function OptimizerWorkspace() {
       });
     }
     setIsHydrated(true);
-  }, [reset]);
+  }, [reset, trigger]);
 
   // Persist when form fields change via user interaction
   useEffect(() => {
@@ -250,6 +261,18 @@ export function OptimizerWorkspace() {
     setWorkloads(nextWorkloads);
     persistSnapshot(sanitizeDraft(getValues()), nextWorkloads);
     setActionFeedback(`Removed Workload #${index + 1}.`);
+  };
+
+  const handleUpdateWorkloadModel = (index: number, nextModel: string) => {
+    const target = workloads[index];
+    if (!target) return;
+    if (!isModelSupportedForProvider(target.provider, nextModel)) return;
+    const nextWorkloads = workloads.map((item, idx) =>
+      idx === index ? { ...item, model: nextModel } : item
+    );
+    setWorkloads(nextWorkloads);
+    persistSnapshot(sanitizeDraft(getValues()), nextWorkloads);
+    setActionFeedback(`Updated Workload #${index + 1} model to ${nextModel}.`);
   };
 
   const handleClearFormOnly = () => {
@@ -507,33 +530,40 @@ export function OptimizerWorkspace() {
                   <Controller
                     name="model"
                     control={control}
-                    render={({ field }) => (
-                      <select
-                        id="model"
-                        name={field.name}
-                        ref={field.ref}
-                        value={
-                          availableModels.includes(field.value)
-                            ? field.value
-                            : defaultModels[selectedProvider] ?? availableModels[0] ?? ""
-                        }
-                        onChange={field.onChange}
-                        onBlur={field.onBlur}
-                        aria-describedby="model-helper"
-                        aria-invalid={Boolean(errors.model)}
-                        className={cn(
-                          INPUT_BASE_CLASS,
-                          "font-mono text-xs sm:text-sm",
-                          errors.model && INPUT_ERROR_CLASS
-                        )}
-                      >
-                        {availableModels.map((modelId) => (
-                          <option key={modelId} value={modelId}>
-                            {modelId}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    render={({ field }) => {
+                      const isSupportedDraftModel = availableModels.includes(field.value);
+                      return (
+                        <select
+                          id="model"
+                          name={field.name}
+                          ref={field.ref}
+                          value={field.value}
+                          onChange={(event) => {
+                            field.onChange(event);
+                            void trigger("model");
+                          }}
+                          onBlur={field.onBlur}
+                          aria-describedby="model-helper"
+                          aria-invalid={Boolean(errors.model)}
+                          className={cn(
+                            INPUT_BASE_CLASS,
+                            "font-mono text-xs sm:text-sm",
+                            errors.model && INPUT_ERROR_CLASS
+                          )}
+                        >
+                          {!isSupportedDraftModel && field.value && (
+                            <option value={field.value} disabled>
+                              Unsupported: {field.value}
+                            </option>
+                          )}
+                          {availableModels.map((modelId) => (
+                            <option key={modelId} value={modelId}>
+                              {modelId}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    }}
                   />
                 </FormField>
               </div>
@@ -777,29 +807,24 @@ export function OptimizerWorkspace() {
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-border bg-background p-3.5">
+              <div className="min-w-0 rounded-xl border border-border bg-background p-3.5">
                 <p className="text-xs text-subtle">Monthly requests</p>
-                <p className="mt-1 text-xl font-bold text-foreground tabular-nums">
-                  {formatCompactNumber(totalMonthlyRequests)}
+                <p
+                  className="mt-1 truncate text-xl font-bold text-foreground tabular-nums"
+                  title={formatCompactNumber(totalMonthlyRequests)}
+                >
+                  {formatCompactTokenCount(totalMonthlyRequests)}
                 </p>
               </div>
-              <div className="rounded-xl border border-border bg-background p-3.5">
+              <div className="min-w-0 rounded-xl border border-border bg-background p-3.5">
                 <p className="text-xs text-subtle">Total monthly tokens</p>
-                <p className="mt-1 text-xl font-bold text-foreground tabular-nums">
-                  {formatCompactNumber(totalMonthlyTokens)}
+                <p
+                  className="mt-1 truncate text-xl font-bold text-foreground tabular-nums"
+                  title={formatCompactNumber(totalMonthlyTokens)}
+                >
+                  {formatCompactTokenCount(totalMonthlyTokens)}
                 </p>
               </div>
-            </div>
-
-            <div className="rounded-xl border border-primary-border bg-primary-light/70 p-4 text-xs text-foreground space-y-1.5">
-              <p className="font-semibold text-primary inline-flex items-center gap-1.5">
-                <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Cost analysis coming soon
-              </p>
-              <p className="text-muted leading-relaxed">
-                Dollar cost breakdowns, quality-constrained model downgrades, and prefix or batch
-                savings estimates are coming soon using verified provider pricing tables.
-              </p>
             </div>
           </div>
 
@@ -843,6 +868,7 @@ export function OptimizerWorkspace() {
                     index={idx}
                     onDuplicate={handleDuplicateWorkload}
                     onRemove={handleRemoveWorkload}
+                    onUpdateModel={handleUpdateWorkloadModel}
                   />
                 ))}
               </div>
@@ -850,6 +876,9 @@ export function OptimizerWorkspace() {
           </div>
         </aside>
       </div>
+
+      {/* Calculate Savings & Results Dashboard */}
+      <CalculateSavingsPanel workloads={workloads} />
 
       {/* Reset Confirmation Modal */}
       {confirmResetOpen && (

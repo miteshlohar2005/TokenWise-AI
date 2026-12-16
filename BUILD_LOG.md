@@ -1,4 +1,4 @@
-﻿# Build Log â€” TokenWise AI Phase 1
+# Build Log â€” TokenWise AI Phase 1
 
 ## Summary
 This document captures the critical bug-fixing work completed during Phase 1.3 and Phase 1.4 of the TokenWise AI project. All verification commands now pass with exit code 0.
@@ -154,3 +154,40 @@ Remaining genuine blockers: Documentation files (`PRICING_SOURCES.md`, `MODEL_TI
 - `npm run build` â†’ exit code 0 âœ“
 - `npm run lint` (post-test pass) â†’ exit code 0 âœ“
 - Browser DevTools check remained blocked (`DevToolsActivePort` missing / `chrome://inspect/#remote-debugging` not enabled on host); visual browser confirmation of the Next.js dev overlay and responsive viewports requires candidate confirmation
+
+## Phase 2.5 Frontend Integration & Production Cost Engine Connection
+
+### Pricing Registry & Production Cost Engine
+- Fixed `pricingRegistry.getModel(modelId)` in `src/lib/pricing/registry.ts` (previously returned early on the first provider group, breaking non-OpenAI model lookups)
+- Implemented deterministic optimization engine in `src/lib/cost-engine/optimizer.ts` (exported via `src/lib/cost-engine/index.ts`):
+  - `calculatePromptCachingCost` enforcing `>= 1,024` prefix tokens/request threshold, verified `cache-read-available` support, cache-write overhead when `cachedWritePricePerMillion` is set, rejection of unknown required cache-write pricing, configurable cache-hit assumptions (default 50%), and fractional monetary precision
+  - `calculateBatchCost` requiring verified batch input/output pricing without fake 50% fallbacks
+  - `findAlternativeModels` returning up to 3 suitable lower-cost models respecting `taskType`, `contextWindow`, and `qualityRequirement`
+  - `optimizeWorkload` and `optimizePortfolio` aggregating unrounded raw costs before cent rounding, preventing double-counting across model substitution, batch, and caching, and separating `optimizedMonthlyCostBeforeMeterline` from `meterlineDiscountAmount` (20%)
+
+### Results Dashboard & Optimizer Integration
+- Fixed TypeScript and React DOM issues across `src/components/results/*` (`ResultsDashboard.tsx`, `CostSummary.tsx`, `SavingsBreakdown.tsx`, `SavingsChart.tsx`, `WorkloadResults.tsx`, `ModelRecommendations.tsx`, `AssumptionsPanel.tsx`, `BusinessCTA.tsx`)
+- Created `src/components/optimizer/CalculateSavingsPanel.tsx` encapsulating validated workload input, full-width primary **Calculate Savings** button, production engine execution, stale result invalidation on workload mutations, error handling, and smooth scroll to `ResultsDashboard`
+- Connected `CalculateSavingsPanel` into `src/components/optimizer/OptimizerWorkspace.tsx` directly below Configured Workloads and removed the obsolete `Cost analysis coming soon` placeholder
+- Added `formatCompactTokenCount` in `src/lib/utils.ts` and updated `WorkloadCard.tsx` and `OptimizerWorkspace.tsx` to format large counts (`1K`, `1M`, `2.5B`) without card overflow while preserving exact values in `title` / `aria-label`
+
+### Regression & UI Integration Tests
+- Created `__tests__/cost-engine/caching-regression.test.ts` (9 tests covering cache-write overhead, unknown required cache-write pricing, minimum 1,024-token prefix threshold, unsupported caching, cache-hit assumptions, fractional precision, unsupported batch pricing, and savings reconciliation)
+- Created `__tests__/components/optimizer-integration.test.tsx` (3 DOM integration tests verifying Calculate Savings activation, production engine execution, multi-workload aggregation, stale invalidation, reset clearing, compact `2.5B` token rendering, and BusinessCTA thresholds)
+- Updated `__tests__/components/optimizer-workspace.test.tsx` to assert `Calculate Savings` instead of the removed placeholder
+
+### Browser Verification Status (Port 3001)
+- Started `npm run dev -- --port 3001` (`Ready in 1037ms`) and invoked the Chrome DevTools browser verification subagent
+- Connection failed (`DevToolsActivePort` missing / `chrome://inspect/#remote-debugging` not enabled on host); live browser interaction and screenshots remain unverified via automated tooling and require manual confirmation
+
+## Phase 2 Pricing Registry Consistency Check
+
+### Schema & Registry Synchronization
+- Updated `src/forms/cost-form.schema.ts` to derive `providerModels` directly from `pricingRegistry.groups` and added `isModelSupportedForProvider(provider, model)` validation in `costFormSchemaWithValidation`
+- Removed unsupported/unverified identifiers from selectable form options (`gemini-1.0-pro`, `mistral-small-2311`, and cross-provider `gemini-1.5-pro` under `together`)
+- Updated `src/lib/storage.ts`, `src/components/optimizer/WorkloadCard.tsx`, `src/components/optimizer/OptimizerWorkspace.tsx`, and `src/components/optimizer/CalculateSavingsPanel.tsx` so saved drafts or workloads containing unsupported models are preserved without silent substitution, display clear `role="alert"` validation errors, and let users select a supported model inline
+
+### Official Source Audit & Documentation
+- Audited provider pricing documentation on `2026-12-16` and updated `PRICING_SOURCES.md` with actual verification findings, explicit disclosure of unavailable primary per-snapshot evidence for legacy 2024 models, and rate changes observed vs. the `2026-06-15` canonical test registry snapshot
+- Added `__tests__/pricing/registry-form-consistency.test.ts` (6 tests) and an unsupported saved-workload recovery test in `__tests__/components/optimizer-integration.test.tsx` (99 tests total across 12 test files)
+- Updated `TESTS.md`, `ARCHITECTURE.md`, and `BUILD_LOG.md`

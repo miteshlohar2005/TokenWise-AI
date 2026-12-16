@@ -1,8 +1,25 @@
 import { z } from "zod";
+import { pricingRegistry } from "../lib/pricing/registry";
 
 const maxSafeInteger = Number.MAX_SAFE_INTEGER;
 
-// Default models per provider (for UI pre-selection)
+// Canonical provider-to-model map derived directly from the verified pricing registry
+function buildProviderModelsFromRegistry(): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const group of pricingRegistry.groups) {
+    const uniqueModelIds = [group.flagship, group.midTier, group.economical]
+      .map((record) => record.modelId)
+      .filter((modelId, index, list) => list.indexOf(modelId) === index);
+    result[group.provider] = uniqueModelIds;
+  }
+  return result;
+}
+
+// Provider model options synchronized with pricingRegistry (verified models only)
+export const providerModels: Record<string, string[]> =
+  buildProviderModelsFromRegistry();
+
+// Default models per provider (for UI pre-selection, guaranteed present in providerModels)
 export const defaultModels: Record<string, string> = {
   openai: "gpt-4o-mini",
   anthropic: "claude-3-haiku-20240307",
@@ -13,19 +30,18 @@ export const defaultModels: Record<string, string> = {
   together: "mixtral-8x7b",
 };
 
-// Provider model options (evidence-backed)
-export const providerModels: Record<string, string[]> = {
-  openai: ["gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"],
-  anthropic: ["claude-3-opus-20240229", "claude-3-sonnet-20240229", "claude-3-haiku-20240307"],
-  "google-gemini": ["gemini-1.5-pro", "gemini-1.5-flash", "gemini-1.0-pro"],
-  mistral: ["mistral-large-2402", "mistral-medium-2311", "mistral-small-2311"],
-  deepseek: ["deepseek-coder-v2", "deepseek-v3", "deepseek-r1"],
-  groq: ["llama-3.1-8b-instant", "llama-3.1-70b-versatile", "mixtral-8x7b-32768"],
-  together: ["mixtral-8x7b", "llama-3.1-70b", "gemini-1.5-pro"],
-};
-
 // Shared model registry — used by schema validation and UI
 export const modelRegistry: Record<string, string[]> = providerModels;
+
+export function isModelSupportedForProvider(
+  provider: string,
+  model: string
+): boolean {
+  const models = modelRegistry[provider];
+  if (!models || models.length === 0) return false;
+  const pricing = pricingRegistry.getModel(model);
+  return models.includes(model) && pricing !== undefined && pricing.provider === provider;
+}
 
 export const costFormSchema = z.object({
   provider: z.enum([
@@ -80,15 +96,11 @@ export const costFormSchema = z.object({
     ),
 });
 
-// Type-safe cross-validation: model must be valid for the selected provider
+// Type-safe cross-validation: model must be supported for the selected provider in pricingRegistry
 export const costFormSchemaWithValidation = costFormSchema.refine(
-  (data) => {
-    const models = modelRegistry[data.provider];
-    if (!models) return true;
-    return models.includes(data.model);
-  },
+  (data) => isModelSupportedForProvider(data.provider, data.model),
   {
-    message: "Model is not valid for the selected provider",
+    message: "Selected model is not supported for the chosen provider. Please choose a supported model.",
     path: ["model"],
   }
 );

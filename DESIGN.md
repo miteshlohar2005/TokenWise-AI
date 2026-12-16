@@ -35,8 +35,17 @@ Reusable components live under `src/components/`:
 - `landing/FeatureCard.tsx` (`FeatureCard`)
 - `landing/ProviderList.tsx` (`ProviderList`)
 - `landing/FAQAccordion.tsx` (`FAQAccordion`)
+- `optimizer/CalculateSavingsPanel.tsx` (`CalculateSavingsPanel`)
 - `optimizer/WorkloadCard.tsx` (`WorkloadCard`)
 - `optimizer/OptimizerWorkspace.tsx` (`OptimizerWorkspace`)
+- `results/ResultsDashboard.tsx` (`ResultsDashboard`)
+- `results/CostSummary.tsx` (`CostSummary`)
+- `results/SavingsBreakdown.tsx` (`SavingsBreakdown`)
+- `results/SavingsChart.tsx` (`SavingsChart`)
+- `results/WorkloadResults.tsx` (`WorkloadResults`)
+- `results/ModelRecommendations.tsx` (`ModelRecommendations`)
+- `results/AssumptionsPanel.tsx` (`AssumptionsPanel`)
+- `results/BusinessCTA.tsx` (`BusinessCTA`)
 
 ---
 
@@ -63,7 +72,8 @@ Canonical multi-workload financial analysis workspace (`src/app/costs/form/page.
   2. **Usage Metrics**: `monthlyRequests`, `averageInputTokens`, `averageOutputTokens`
   3. **Workload Requirements**: `taskType`, `qualityRequirement`
   4. **Optimization Opportunities**: `repeatedInputPrefix`, `batchEligibleRequests`
-- **Portfolio Panel**: `"Usage overview"` volume summary (requests and tokens only — no fake cost math), `"Cost analysis coming soon"` notice, empty state, and responsive `WorkloadCard` list with **Duplicate** and **Remove** actions
+- **Portfolio Panel**: `"Usage overview"` volume summary with compact token formatting (`1K`, `1M`, `2.5B` via `formatCompactTokenCount` and full-value `title` tooltips), empty state, and responsive `WorkloadCard` list with **Duplicate** and **Remove** actions
+- **Calculate Savings & Results (`CalculateSavingsPanel` + `ResultsDashboard`)**: Full-width primary **Calculate Savings** action directly below Configured Workloads; executes `optimizePortfolio()` from `src/lib/cost-engine/optimizer.ts`, scrolls smoothly to results, invalidates stale results when workloads change or reset, and displays monthly/annual current & optimized costs, Meterline 20% discount breakdown, horizontal cost comparison chart, up to 3 suitable alternative models, verified pricing sources, calculation assumptions, skipped optimization reasons, and conditional business CTA
 - **Reset Confirmation Modal**: Accessible `role="dialog"` with `Escape` support to wipe configured workloads and clear saved browser drafts
 
 ---

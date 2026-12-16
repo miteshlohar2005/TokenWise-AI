@@ -30,3 +30,22 @@ export const QUALITY_LABELS: Record<string, string> = {
 export function formatCompactNumber(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
+
+export function formatCompactTokenCount(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+
+  const formatUnit = (divisor: number, suffix: string): string => {
+    const scaled = abs / divisor;
+    const rounded = Math.round(scaled * 10) / 10;
+    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace(/\.0$/, "");
+    return `${sign}${text}${suffix}`;
+  };
+
+  if (abs >= 1_000_000_000_000) return formatUnit(1_000_000_000_000, "T");
+  if (abs >= 1_000_000_000) return formatUnit(1_000_000_000, "B");
+  if (abs >= 1_000_000) return formatUnit(1_000_000, "M");
+  if (abs >= 1_000) return formatUnit(1_000, "K");
+  return new Intl.NumberFormat("en-US").format(value);
+}

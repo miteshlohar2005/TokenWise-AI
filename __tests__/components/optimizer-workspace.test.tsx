@@ -53,7 +53,7 @@ describe("OptimizerWorkspace UI Interactions & Draft Persistence", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("AI Cost Intelligence");
     expect(text).toContain("Usage overview");
-    expect(text).toContain("Cost analysis coming soon");
+    expect(text).toContain("Calculate Savings");
     expect(text).toContain("No workloads added yet");
     expect(text).toContain("Ready — saves automatically");
     expect(text).not.toContain("Phase 1");

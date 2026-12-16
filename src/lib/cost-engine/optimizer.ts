@@ -1,0 +1,767 @@
+import type { CostFormSchema } from "../../forms/cost-form.schema";
+import { pricingRegistry } from "../pricing/registry";
+import type { PricingRecord } from "../pricing/types";
+import {
+  calculateCostPerMillion,
+  calculateMonthlyCost,
+  calculateMonthlyInputTokens,
+  calculateMonthlyOutputTokens,
+  isModelSuitableForTask,
+  roundToCents,
+  willContextWindowBeExceeded,
+} from "./types";
+
+export const DEFAULT_CACHE_HIT_RATE = 0.5;
+export const MIN_CACHEABLE_PREFIX_TOKENS = 1024;
+export const METERLINE_COMMITTED_DISCOUNT_RATE = 0.2;
+
+export interface PromptCachingInput {
+  monthlyRequests: number;
+  averageInputTokens: number;
+  repeatedInputPrefix: number;
+  pricing: PricingRecord;
+  cacheHitRate?: number;
+  requestFraction?: number;
+}
+
+export interface PromptCachingResult {
+  applied: boolean;
+  monthlyInputCostRaw: number;
+  uncachedInputCostRaw: number;
+  savingsRaw: number;
+  prefixTokensPerRequest: number;
+  cacheableTokens: number;
+  cacheHitTokens: number;
+  cacheMissPrefixTokens: number;
+  skippedReason: string | null;
+}
+
+export interface BatchProcessingInput {
+  monthlyInputTokens: number;
+  monthlyOutputTokens: number;
+  batchEligibleRequests: number;
+  pricing: PricingRecord;
+}
+
+export interface BatchProcessingResult {
+  applied: boolean;
+  monthlyCostRaw: number;
+  unbatchedCostRaw: number;
+  savingsRaw: number;
+  batchInputTokens: number;
+  batchOutputTokens: number;
+  skippedReason: string | null;
+}
+
+export interface ModelRecommendationItem {
+  modelId: string;
+  displayName: string;
+  provider: string;
+  tier: PricingRecord["tier"];
+  inputPricePerMillion: number;
+  outputPricePerMillion: number;
+  cachedInputPricePerMillion?: number;
+  contextWindow: number;
+  supportedTaskTypes: string[];
+  estimatedMonthlyCost: number;
+  estimatedAnnualCost: number;
+  estimatedMonthlySavings: number;
+  estimatedSavingsPercentage: number;
+  qualityTradeOff: string;
+  sourceUrl: string;
+  verificationDate: string;
+}
+
+export interface WorkloadOptimizationResult {
+  workloadIndex: number;
+  workload: CostFormSchema;
+  currentPricing: PricingRecord;
+  optimizedPricing: PricingRecord;
+  monthlyInputTokens: number;
+  monthlyOutputTokens: number;
+  baselineMonthlyCostRaw: number;
+  baselineMonthlyCost: number;
+  baselineAnnualCost: number;
+  optimizedMonthlyCostBeforeMeterlineRaw: number;
+  optimizedMonthlyCostBeforeMeterline: number;
+  meterlineDiscountMonthlyRaw: number;
+  meterlineDiscountMonthly: number;
+  optimizedMonthlyCostRaw: number;
+  optimizedMonthlyCost: number;
+  optimizedAnnualCost: number;
+  monthlySavingsBeforeMeterline: number;
+  monthlySavings: number;
+  annualSavings: number;
+  savingsPercentage: number;
+  breakdownRaw: {
+    modelSubstitution: number;
+    promptCaching: number;
+    batchProcessing: number;
+    meterlineDiscount: number;
+  };
+  breakdown: {
+    modelSubstitution: number;
+    promptCaching: number;
+    batchProcessing: number;
+    meterlineDiscount: number;
+  };
+  recommendations: string[];
+  skippedReasons: string[];
+  alternativeModels: ModelRecommendationItem[];
+}
+
+export interface PricingSourceSummary {
+  provider: string;
+  modelId: string;
+  displayName: string;
+  sourceUrl: string;
+  verificationDate: string;
+  verificationStatus: PricingRecord["verificationStatus"];
+}
+
+export interface PortfolioOptimizationResult {
+  workloadCount: number;
+  totalMonthlyInputTokens: number;
+  totalMonthlyOutputTokens: number;
+  currentMonthlyCost: number;
+  currentAnnualCost: number;
+  optimizedMonthlyCostBeforeMeterline: number;
+  meterlineDiscountAmount: number;
+  optimizedMonthlyCost: number;
+  optimizedAnnualCost: number;
+  monthlySavingsBeforeMeterline: number;
+  monthlySavings: number;
+  annualSavings: number;
+  savingsPercentage: number;
+  breakdown: {
+    modelSubstitution: number;
+    promptCaching: number;
+    batchProcessing: number;
+    meterlineDiscount: number;
+  };
+  workloads: WorkloadOptimizationResult[];
+  alternativeModels: ModelRecommendationItem[];
+  pricingSources: PricingSourceSummary[];
+  assumptions: string[];
+  skippedReasons: string[];
+}
+
+function isTierAllowedForQuality(
+  candidateTier: PricingRecord["tier"],
+  qualityRequirement: CostFormSchema["qualityRequirement"]
+): boolean {
+  if (qualityRequirement === "frontier") {
+    return candidateTier === "flagship";
+  }
+  if (qualityRequirement === "good-enough") {
+    return candidateTier === "flagship" || candidateTier === "mid-tier";
+  }
+  return candidateTier === "mid-tier" || candidateTier === "economical";
+}
+
+function getQualityTradeOffLabel(
+  candidateTier: PricingRecord["tier"],
+  currentTier: PricingRecord["tier"]
+): string {
+  if (candidateTier === currentTier) {
+    return "Same capability tier at lower provider rate";
+  }
+  if (candidateTier === "flagship") {
+    return "Full frontier capability";
+  }
+  if (candidateTier === "mid-tier") {
+    return "Balanced capability and lower cost";
+  }
+  return "Most economical tier; verify accuracy on complex reasoning";
+}
+
+export function calculatePromptCachingCost({
+  monthlyRequests,
+  averageInputTokens,
+  repeatedInputPrefix,
+  pricing,
+  cacheHitRate = DEFAULT_CACHE_HIT_RATE,
+  requestFraction = 1,
+}: PromptCachingInput): PromptCachingResult {
+  const effectiveRequests = Math.floor(monthlyRequests * requestFraction);
+  const monthlyInputTokens = calculateMonthlyInputTokens(
+    effectiveRequests,
+    averageInputTokens
+  );
+  const uncachedInputCostRaw = calculateCostPerMillion(
+    monthlyInputTokens,
+    pricing.inputPricePerMillion
+  );
+
+  const prefixTokensPerRequest = Math.floor(
+    averageInputTokens * (repeatedInputPrefix / 100)
+  );
+
+  if (repeatedInputPrefix <= 0 || monthlyInputTokens <= 0) {
+    return {
+      applied: false,
+      monthlyInputCostRaw: uncachedInputCostRaw,
+      uncachedInputCostRaw,
+      savingsRaw: 0,
+      prefixTokensPerRequest,
+      cacheableTokens: 0,
+      cacheHitTokens: 0,
+      cacheMissPrefixTokens: 0,
+      skippedReason: null,
+    };
+  }
+
+  const supportsCacheRead =
+    pricing.cachedInputPricePerMillion !== undefined &&
+    (pricing.pricingConditions?.includes("cache-read-available") ?? false);
+
+  if (!supportsCacheRead) {
+    return {
+      applied: false,
+      monthlyInputCostRaw: uncachedInputCostRaw,
+      uncachedInputCostRaw,
+      savingsRaw: 0,
+      prefixTokensPerRequest,
+      cacheableTokens: 0,
+      cacheHitTokens: 0,
+      cacheMissPrefixTokens: 0,
+      skippedReason: `Prompt caching is not supported or verified for ${pricing.displayName}.`,
+    };
+  }
+
+  const requiresCacheWrite =
+    pricing.provider === "anthropic" ||
+    (pricing.pricingConditions?.includes("cache-write-required") ?? false);
+
+  if (requiresCacheWrite && pricing.cachedWritePricePerMillion === undefined) {
+    return {
+      applied: false,
+      monthlyInputCostRaw: uncachedInputCostRaw,
+      uncachedInputCostRaw,
+      savingsRaw: 0,
+      prefixTokensPerRequest,
+      cacheableTokens: 0,
+      cacheHitTokens: 0,
+      cacheMissPrefixTokens: 0,
+      skippedReason: `Prompt caching skipped for ${pricing.displayName}: required cache-write pricing is unknown.`,
+    };
+  }
+
+  if (prefixTokensPerRequest < MIN_CACHEABLE_PREFIX_TOKENS) {
+    return {
+      applied: false,
+      monthlyInputCostRaw: uncachedInputCostRaw,
+      uncachedInputCostRaw,
+      savingsRaw: 0,
+      prefixTokensPerRequest,
+      cacheableTokens: 0,
+      cacheHitTokens: 0,
+      cacheMissPrefixTokens: 0,
+      skippedReason: `Prompt caching skipped: repeated prefix (${prefixTokensPerRequest} tokens/request) is below the ${MIN_CACHEABLE_PREFIX_TOKENS}-token minimum cacheable threshold.`,
+    };
+  }
+
+  const boundedHitRate = Math.max(0, Math.min(1, cacheHitRate));
+  const cacheableTokens = prefixTokensPerRequest * effectiveRequests;
+  const cacheHitTokens = Math.floor(cacheableTokens * boundedHitRate);
+  const cacheMissPrefixTokens = cacheableTokens - cacheHitTokens;
+  const nonPrefixTokens = monthlyInputTokens - cacheableTokens;
+
+  // Never assume cache-write / cache-miss tokens are free.
+  const writeOrMissPrice =
+    pricing.cachedWritePricePerMillion ?? pricing.inputPricePerMillion;
+
+  const cachedInputCostRaw =
+    calculateCostPerMillion(nonPrefixTokens, pricing.inputPricePerMillion) +
+    calculateCostPerMillion(cacheHitTokens, pricing.cachedInputPricePerMillion!) +
+    calculateCostPerMillion(cacheMissPrefixTokens, writeOrMissPrice);
+
+  const savingsRaw = uncachedInputCostRaw - cachedInputCostRaw;
+
+  if (savingsRaw <= 0) {
+    return {
+      applied: false,
+      monthlyInputCostRaw: uncachedInputCostRaw,
+      uncachedInputCostRaw,
+      savingsRaw: 0,
+      prefixTokensPerRequest,
+      cacheableTokens,
+      cacheHitTokens,
+      cacheMissPrefixTokens,
+      skippedReason: `Prompt caching skipped for ${pricing.displayName}: cache-write overhead exceeds cache-read savings at ${(boundedHitRate * 100).toFixed(0)}% hit rate.`,
+    };
+  }
+
+  return {
+    applied: true,
+    monthlyInputCostRaw: cachedInputCostRaw,
+    uncachedInputCostRaw,
+    savingsRaw,
+    prefixTokensPerRequest,
+    cacheableTokens,
+    cacheHitTokens,
+    cacheMissPrefixTokens,
+    skippedReason: null,
+  };
+}
+
+export function calculateBatchCost({
+  monthlyInputTokens,
+  monthlyOutputTokens,
+  batchEligibleRequests,
+  pricing,
+}: BatchProcessingInput): BatchProcessingResult {
+  const unbatchedCostRaw = calculateMonthlyCost({
+    monthlyInputTokens,
+    monthlyOutputTokens,
+    inputPricePerMillion: pricing.inputPricePerMillion,
+    outputPricePerMillion: pricing.outputPricePerMillion,
+  });
+
+  if (batchEligibleRequests <= 0) {
+    return {
+      applied: false,
+      monthlyCostRaw: unbatchedCostRaw,
+      unbatchedCostRaw,
+      savingsRaw: 0,
+      batchInputTokens: 0,
+      batchOutputTokens: 0,
+      skippedReason: null,
+    };
+  }
+
+  const hasBatchPricing =
+    pricing.batchInputPricePerMillion !== undefined &&
+    pricing.batchOutputPricePerMillion !== undefined;
+
+  if (!hasBatchPricing) {
+    return {
+      applied: false,
+      monthlyCostRaw: unbatchedCostRaw,
+      unbatchedCostRaw,
+      savingsRaw: 0,
+      batchInputTokens: 0,
+      batchOutputTokens: 0,
+      skippedReason: `Batch optimization skipped for ${pricing.displayName}: verified batch pricing is not configured.`,
+    };
+  }
+
+  const batchFraction = Math.max(0, Math.min(1, batchEligibleRequests / 100));
+  const batchInputTokens = Math.floor(monthlyInputTokens * batchFraction);
+  const batchOutputTokens = Math.floor(monthlyOutputTokens * batchFraction);
+  const nonBatchInputTokens = monthlyInputTokens - batchInputTokens;
+  const nonBatchOutputTokens = monthlyOutputTokens - batchOutputTokens;
+
+  const batchedCostRaw =
+    calculateMonthlyCost({
+      monthlyInputTokens: nonBatchInputTokens,
+      monthlyOutputTokens: nonBatchOutputTokens,
+      inputPricePerMillion: pricing.inputPricePerMillion,
+      outputPricePerMillion: pricing.outputPricePerMillion,
+    }) +
+    calculateMonthlyCost({
+      monthlyInputTokens: batchInputTokens,
+      monthlyOutputTokens: batchOutputTokens,
+      inputPricePerMillion: pricing.batchInputPricePerMillion!,
+      outputPricePerMillion: pricing.batchOutputPricePerMillion!,
+    });
+
+  const savingsRaw = Math.max(0, unbatchedCostRaw - batchedCostRaw);
+
+  return {
+    applied: savingsRaw > 0,
+    monthlyCostRaw: batchedCostRaw,
+    unbatchedCostRaw,
+    savingsRaw,
+    batchInputTokens,
+    batchOutputTokens,
+    skippedReason:
+      savingsRaw > 0
+        ? null
+        : `Batch pricing offers no savings over standard rates for ${pricing.displayName}.`,
+  };
+}
+
+export function findAlternativeModels(
+  workload: CostFormSchema,
+  currentPricing: PricingRecord
+): ModelRecommendationItem[] {
+  const monthlyInputTokens = calculateMonthlyInputTokens(
+    workload.monthlyRequests,
+    workload.averageInputTokens
+  );
+  const monthlyOutputTokens = calculateMonthlyOutputTokens(
+    workload.monthlyRequests,
+    workload.averageOutputTokens
+  );
+  const baselineMonthlyCostRaw = calculateMonthlyCost({
+    monthlyInputTokens,
+    monthlyOutputTokens,
+    inputPricePerMillion: currentPricing.inputPricePerMillion,
+    outputPricePerMillion: currentPricing.outputPricePerMillion,
+  });
+
+  const seenModels = new Set<string>([currentPricing.modelId]);
+  const candidates: Array<{ item: ModelRecommendationItem; rawCost: number; sameProvider: boolean }> =
+    [];
+
+  for (const candidate of pricingRegistry.getAllModels()) {
+    if (seenModels.has(candidate.modelId)) continue;
+    seenModels.add(candidate.modelId);
+
+    if (!isModelSuitableForTask(candidate, workload.taskType)) continue;
+    if (
+      willContextWindowBeExceeded(
+        workload.averageInputTokens,
+        workload.averageOutputTokens,
+        candidate.contextWindow
+      )
+    ) {
+      continue;
+    }
+    if (!isTierAllowedForQuality(candidate.tier, workload.qualityRequirement)) {
+      continue;
+    }
+
+    const candidateCostRaw = calculateMonthlyCost({
+      monthlyInputTokens,
+      monthlyOutputTokens,
+      inputPricePerMillion: candidate.inputPricePerMillion,
+      outputPricePerMillion: candidate.outputPricePerMillion,
+    });
+
+    if (candidateCostRaw >= baselineMonthlyCostRaw) {
+      continue;
+    }
+
+    const savingsRaw = baselineMonthlyCostRaw - candidateCostRaw;
+    const savingsPct =
+      baselineMonthlyCostRaw > 0 ? (savingsRaw / baselineMonthlyCostRaw) * 100 : 0;
+
+    candidates.push({
+      rawCost: candidateCostRaw,
+      sameProvider: candidate.provider === workload.provider,
+      item: {
+        modelId: candidate.modelId,
+        displayName: candidate.displayName,
+        provider: candidate.provider,
+        tier: candidate.tier,
+        inputPricePerMillion: candidate.inputPricePerMillion,
+        outputPricePerMillion: candidate.outputPricePerMillion,
+        cachedInputPricePerMillion: candidate.cachedInputPricePerMillion,
+        contextWindow: candidate.contextWindow,
+        supportedTaskTypes: candidate.supportedTaskTypes,
+        estimatedMonthlyCost: roundToCents(candidateCostRaw),
+        estimatedAnnualCost: roundToCents(candidateCostRaw * 12),
+        estimatedMonthlySavings: roundToCents(savingsRaw),
+        estimatedSavingsPercentage: roundToCents(savingsPct),
+        qualityTradeOff: getQualityTradeOffLabel(candidate.tier, currentPricing.tier),
+        sourceUrl: candidate.sourceUrl,
+        verificationDate: candidate.verificationDate,
+      },
+    });
+  }
+
+  candidates.sort((a, b) => {
+    if (a.sameProvider !== b.sameProvider) {
+      return a.sameProvider ? -1 : 1;
+    }
+    return a.rawCost - b.rawCost;
+  });
+
+  return candidates.slice(0, 3).map((entry) => entry.item);
+}
+
+export function optimizeWorkload(
+  workload: CostFormSchema,
+  workloadIndex = 0
+): WorkloadOptimizationResult {
+  const currentPricing = pricingRegistry.getModel(workload.model);
+  if (!currentPricing) {
+    throw new Error(
+      `Verified pricing is not available for model "${workload.model}" (${workload.provider}).`
+    );
+  }
+
+  const totalRequestTokens = workload.averageInputTokens + workload.averageOutputTokens;
+  if (
+    willContextWindowBeExceeded(
+      workload.averageInputTokens,
+      workload.averageOutputTokens,
+      currentPricing.contextWindow
+    )
+  ) {
+    throw new Error(
+      `Combined input + output tokens (${totalRequestTokens}) exceed ${currentPricing.displayName} context window of ${currentPricing.contextWindow.toLocaleString()} tokens.`
+    );
+  }
+
+  const monthlyInputTokens = calculateMonthlyInputTokens(
+    workload.monthlyRequests,
+    workload.averageInputTokens
+  );
+  const monthlyOutputTokens = calculateMonthlyOutputTokens(
+    workload.monthlyRequests,
+    workload.averageOutputTokens
+  );
+
+  const baselineMonthlyCostRaw = calculateMonthlyCost({
+    monthlyInputTokens,
+    monthlyOutputTokens,
+    inputPricePerMillion: currentPricing.inputPricePerMillion,
+    outputPricePerMillion: currentPricing.outputPricePerMillion,
+  });
+
+  const recommendations: string[] = [];
+  const skippedReasons: string[] = [];
+
+  if (!isModelSuitableForTask(currentPricing, workload.taskType)) {
+    skippedReasons.push(
+      `Task type "${workload.taskType}" is outside verified task tags for ${currentPricing.displayName}; no lower-tier substitution applied for this task.`
+    );
+  }
+
+  const alternativeModels = findAlternativeModels(workload, currentPricing);
+
+  // Step 1: Quality-constrained model substitution
+  let optimizedPricing = currentPricing;
+  let modelSubstitutionSavingsRaw = 0;
+
+  if (alternativeModels.length > 0) {
+    const topAlternative = pricingRegistry.getModel(alternativeModels[0].modelId);
+    if (topAlternative) {
+      const substitutedCostRaw = calculateMonthlyCost({
+        monthlyInputTokens,
+        monthlyOutputTokens,
+        inputPricePerMillion: topAlternative.inputPricePerMillion,
+        outputPricePerMillion: topAlternative.outputPricePerMillion,
+      });
+      if (substitutedCostRaw < baselineMonthlyCostRaw) {
+        optimizedPricing = topAlternative;
+        modelSubstitutionSavingsRaw = baselineMonthlyCostRaw - substitutedCostRaw;
+        recommendations.push(
+          `Switch from ${currentPricing.displayName} to ${topAlternative.displayName} (${topAlternative.tier}) for compatible ${workload.taskType} workloads.`
+        );
+      }
+    }
+  } else if (workload.qualityRequirement === "frontier") {
+    skippedReasons.push(
+      "Model downgrade skipped: frontier quality requirement restricts alternatives to flagship tier."
+    );
+  } else {
+    skippedReasons.push(
+      `No cheaper verified alternative matches ${workload.taskType} at "${workload.qualityRequirement}" quality.`
+    );
+  }
+
+  // Step 2: Non-overlapping Batch & Prompt Caching on optimizedPricing
+  const batchResult = calculateBatchCost({
+    monthlyInputTokens,
+    monthlyOutputTokens,
+    batchEligibleRequests: workload.batchEligibleRequests,
+    pricing: optimizedPricing,
+  });
+
+  if (batchResult.applied) {
+    recommendations.push(
+      `Route ${workload.batchEligibleRequests}% of requests through batch processing.`
+    );
+  } else if (batchResult.skippedReason) {
+    skippedReasons.push(batchResult.skippedReason);
+  }
+
+  // Prevent double-counting: prompt caching applies only to the non-batch fraction
+  // when batch optimization actually applies.
+  const nonBatchFraction = batchResult.applied
+    ? Math.max(0, 1 - workload.batchEligibleRequests / 100)
+    : 1;
+
+  const cachingResult = calculatePromptCachingCost({
+    monthlyRequests: workload.monthlyRequests,
+    averageInputTokens: workload.averageInputTokens,
+    repeatedInputPrefix: workload.repeatedInputPrefix,
+    pricing: optimizedPricing,
+    requestFraction: nonBatchFraction,
+  });
+
+  if (cachingResult.applied) {
+    recommendations.push(
+      `Enable prompt caching on ${workload.repeatedInputPrefix}% repeated prefix (${cachingResult.prefixTokensPerRequest.toLocaleString()} tokens/req at 50% assumed hit rate).`
+    );
+  } else if (cachingResult.skippedReason) {
+    skippedReasons.push(cachingResult.skippedReason);
+  }
+
+  const promptCachingSavingsRaw = cachingResult.savingsRaw;
+  const batchProcessingSavingsRaw = batchResult.savingsRaw;
+
+  const optimizedMonthlyCostBeforeMeterlineRaw = Math.max(
+    0,
+    baselineMonthlyCostRaw -
+      modelSubstitutionSavingsRaw -
+      promptCachingSavingsRaw -
+      batchProcessingSavingsRaw
+  );
+
+  const meterlineDiscountMonthlyRaw =
+    optimizedMonthlyCostBeforeMeterlineRaw * METERLINE_COMMITTED_DISCOUNT_RATE;
+  const optimizedMonthlyCostRaw = Math.max(
+    0,
+    optimizedMonthlyCostBeforeMeterlineRaw - meterlineDiscountMonthlyRaw
+  );
+
+  const baselineMonthlyCost = roundToCents(baselineMonthlyCostRaw);
+  const baselineAnnualCost = roundToCents(baselineMonthlyCostRaw * 12);
+  const optimizedMonthlyCostBeforeMeterline = roundToCents(
+    optimizedMonthlyCostBeforeMeterlineRaw
+  );
+  const meterlineDiscountMonthly = roundToCents(meterlineDiscountMonthlyRaw);
+  const optimizedMonthlyCost = roundToCents(optimizedMonthlyCostRaw);
+  const optimizedAnnualCost = roundToCents(optimizedMonthlyCostRaw * 12);
+
+  const monthlySavingsBeforeMeterlineRaw =
+    baselineMonthlyCostRaw - optimizedMonthlyCostBeforeMeterlineRaw;
+  const totalMonthlySavingsRaw = baselineMonthlyCostRaw - optimizedMonthlyCostRaw;
+  const savingsPercentageRaw =
+    baselineMonthlyCostRaw > 0
+      ? (totalMonthlySavingsRaw / baselineMonthlyCostRaw) * 100
+      : 0;
+
+  return {
+    workloadIndex,
+    workload,
+    currentPricing,
+    optimizedPricing,
+    monthlyInputTokens,
+    monthlyOutputTokens,
+    baselineMonthlyCostRaw,
+    baselineMonthlyCost,
+    baselineAnnualCost,
+    optimizedMonthlyCostBeforeMeterlineRaw,
+    optimizedMonthlyCostBeforeMeterline,
+    meterlineDiscountMonthlyRaw,
+    meterlineDiscountMonthly,
+    optimizedMonthlyCostRaw,
+    optimizedMonthlyCost,
+    optimizedAnnualCost,
+    monthlySavingsBeforeMeterline: roundToCents(monthlySavingsBeforeMeterlineRaw),
+    monthlySavings: roundToCents(totalMonthlySavingsRaw),
+    annualSavings: roundToCents(totalMonthlySavingsRaw * 12),
+    savingsPercentage: roundToCents(savingsPercentageRaw),
+    breakdownRaw: {
+      modelSubstitution: modelSubstitutionSavingsRaw,
+      promptCaching: promptCachingSavingsRaw,
+      batchProcessing: batchProcessingSavingsRaw,
+      meterlineDiscount: meterlineDiscountMonthlyRaw,
+    },
+    breakdown: {
+      modelSubstitution: roundToCents(modelSubstitutionSavingsRaw),
+      promptCaching: roundToCents(promptCachingSavingsRaw),
+      batchProcessing: roundToCents(batchProcessingSavingsRaw),
+      meterlineDiscount: roundToCents(meterlineDiscountMonthlyRaw),
+    },
+    recommendations,
+    skippedReasons,
+    alternativeModels,
+  };
+}
+
+export function optimizePortfolio(
+  workloads: CostFormSchema[]
+): PortfolioOptimizationResult {
+  if (workloads.length === 0) {
+    throw new Error("Add at least one valid workload before calculating savings.");
+  }
+
+  const workloadResults = workloads.map((workload, idx) =>
+    optimizeWorkload(workload, idx)
+  );
+
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let baselineRaw = 0;
+  let modelSubRaw = 0;
+  let cachingRaw = 0;
+  let batchRaw = 0;
+  let beforeMeterlineRaw = 0;
+  let meterlineRaw = 0;
+  let optimizedRaw = 0;
+
+  const sourceMap = new Map<string, PricingSourceSummary>();
+  const skippedSet = new Set<string>();
+  const alternativeMap = new Map<string, ModelRecommendationItem>();
+
+  for (const res of workloadResults) {
+    totalInputTokens += res.monthlyInputTokens;
+    totalOutputTokens += res.monthlyOutputTokens;
+    baselineRaw += res.baselineMonthlyCostRaw;
+    modelSubRaw += res.breakdownRaw.modelSubstitution;
+    cachingRaw += res.breakdownRaw.promptCaching;
+    batchRaw += res.breakdownRaw.batchProcessing;
+    beforeMeterlineRaw += res.optimizedMonthlyCostBeforeMeterlineRaw;
+    meterlineRaw += res.meterlineDiscountMonthlyRaw;
+    optimizedRaw += res.optimizedMonthlyCostRaw;
+
+    for (const pricing of [res.currentPricing, res.optimizedPricing]) {
+      if (!sourceMap.has(pricing.modelId)) {
+        sourceMap.set(pricing.modelId, {
+          provider: pricing.provider,
+          modelId: pricing.modelId,
+          displayName: pricing.displayName,
+          sourceUrl: pricing.sourceUrl,
+          verificationDate: pricing.verificationDate,
+          verificationStatus: pricing.verificationStatus,
+        });
+      }
+    }
+
+    for (const alt of res.alternativeModels) {
+      if (!alternativeMap.has(alt.modelId)) {
+        alternativeMap.set(alt.modelId, alt);
+      }
+    }
+
+    for (const reason of res.skippedReasons) {
+      skippedSet.add(`Workload #${res.workloadIndex + 1}: ${reason}`);
+    }
+  }
+
+  const monthlySavingsBeforeMeterlineRaw = baselineRaw - beforeMeterlineRaw;
+  const monthlySavingsRaw = baselineRaw - optimizedRaw;
+  const savingsPctRaw = baselineRaw > 0 ? (monthlySavingsRaw / baselineRaw) * 100 : 0;
+
+  const assumptions = [
+    "Intermediate calculations preserve full floating-point precision and round to cents ($0.01) only at presentation.",
+    "Prompt caching requires >= 1,024 prefix tokens/request, verified cache-read support, and known cache-write pricing when required; hit rate defaults to 50%.",
+    "Batch optimization applies only when verified batch input and output pricing exist in the registry.",
+    "Optimization levers apply sequentially without double-counting: model substitution first, then non-overlapping batch and prompt caching.",
+    "Meterline 20% committed-capacity discount is modeled separately from verified provider rates.",
+  ];
+
+  return {
+    workloadCount: workloadResults.length,
+    totalMonthlyInputTokens: totalInputTokens,
+    totalMonthlyOutputTokens: totalOutputTokens,
+    currentMonthlyCost: roundToCents(baselineRaw),
+    currentAnnualCost: roundToCents(baselineRaw * 12),
+    optimizedMonthlyCostBeforeMeterline: roundToCents(beforeMeterlineRaw),
+    meterlineDiscountAmount: roundToCents(meterlineRaw),
+    optimizedMonthlyCost: roundToCents(optimizedRaw),
+    optimizedAnnualCost: roundToCents(optimizedRaw * 12),
+    monthlySavingsBeforeMeterline: roundToCents(monthlySavingsBeforeMeterlineRaw),
+    monthlySavings: roundToCents(monthlySavingsRaw),
+    annualSavings: roundToCents(monthlySavingsRaw * 12),
+    savingsPercentage: roundToCents(savingsPctRaw),
+    breakdown: {
+      modelSubstitution: roundToCents(modelSubRaw),
+      promptCaching: roundToCents(cachingRaw),
+      batchProcessing: roundToCents(batchRaw),
+      meterlineDiscount: roundToCents(meterlineRaw),
+    },
+    workloads: workloadResults,
+    alternativeModels: Array.from(alternativeMap.values()).slice(0, 3),
+    pricingSources: Array.from(sourceMap.values()),
+    assumptions,
+    skippedReasons: Array.from(skippedSet),
+  };
+}

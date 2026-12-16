@@ -1,5 +1,5 @@
 import {
-  costFormSchemaWithValidation,
+  costFormSchema,
   defaultModels,
   type CostFormSchema,
 } from "../forms/cost-form.schema";
@@ -114,13 +114,14 @@ export function loadWorkspaceState(): StorageLoadResult {
     };
   }
 
-  const parsedDraft = costFormSchemaWithValidation.safeParse(record.draft);
+  // Preserve structural drafts/workloads without silently substituting unsupported models
+  const parsedDraft = costFormSchema.safeParse(record.draft);
   const draft = parsedDraft.success ? parsedDraft.data : createDefaultWorkload();
 
   const rawWorkloads = Array.isArray(record.workloads) ? record.workloads : [];
   const validWorkloads: CostFormSchema[] = [];
   for (const item of rawWorkloads) {
-    const res = costFormSchemaWithValidation.safeParse(item);
+    const res = costFormSchema.safeParse(item);
     if (res.success) {
       validWorkloads.push(res.data);
     }
