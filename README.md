@@ -1,51 +1,41 @@
 # TokenWise AI — LLM Cost Optimizer
 
 ## Overview
-TokenWise AI is a comprehensive LLM Cost Optimizer SaaS platform that helps developers and organizations track, calculate, and optimize their LLM spending. The application provides deterministic cost calculations, multi-workload input tracking, and cost breakdown visualizations — all without exposing API keys or secrets.
 
-## 🏗️ Architecture
+TokenWise AI is a developer-focused LLM Cost Optimizer web application built with Next.js App Router, TypeScript, Tailwind CSS v4, Zod, and a deterministic financial optimization engine. Users can configure AI workloads manually or describe them in natural language (`Describe with AI`), review extracted parameters with explicit `Provided`, `Inferred`, and `Missing` indicators, and compute deterministic cost savings across 20 verified models from 7 providers.
 
-This is a **full-stack Next.js 14 App Router** application with:
-
-- **TypeScript strict mode** for end-to-end type safety
-- **Tailwind CSS** with brand-neutral color palette (swap for your brand)
-- **shadcn/ui** component library with **Lucide React** icons
-- **React Hook Form** + **Zod** for form validation (single source of truth)
-- **Vitest** for unit/integration testing
-- **localStorage** for client-side form persistence
-- **Deterministic cost calculations** — no external API calls in Phase 1
-
-## 📦 Tech Stack
+## Architecture & Tech Stack
 
 | Category | Technology |
 |----------|-----------|
-| Framework | Next.js 14 (App Router) |
-| Language | TypeScript (strict mode) |
-| Styling | Tailwind CSS |
-| UI Components | shadcn/ui + Lucide React |
-| Forms | React Hook Form + Zod |
-| Testing | Vitest |
-| CI/CD | GitHub Actions |
-| Persistence | localStorage |
+| Framework | Next.js 16.5 (App Router + Turbopack) |
+| Language | TypeScript (`strict: true`) |
+| Styling | Tailwind CSS v4 (`@theme` tokens in `src/styles/globals.css`) |
+| UI & Icons | Custom accessible UI primitives + Lucide React |
+| Forms & Validation | React Hook Form + Zod (`src/forms/cost-form.schema.ts` synced with `pricingRegistry`) |
+| AI Intake (Optional) | `@google/genai` server-side structured extraction (`POST /api/ai/extract-workloads`) |
+| Rate Limit & Spend Cap | Upstash Redis REST / `ioredis` adapter with atomic Lua `EVAL` enforcement |
+| Testing | Vitest + `jsdom` (15 test files, 117 tests) |
+| Client Persistence | `localStorage` (`tokenwise-ai:workload-draft:v1`) |
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 - Node.js >= 18.17
-- pnpm or npm
+- npm
 
-### Installation
+### Installation & Local Run
 
 ```bash
 # 1. Install dependencies
 npm install
-# or
-pnpm install
 
-# 2. Copy environment example
-cp .env.example .env
+# 2. Copy environment template
+cp .env.example .env.local
 
-# 3. Edit .env with your values (none required for Phase 1)
+# 3. Optional for "Describe with AI": add GEMINI_API_KEY, GEMINI_MODEL,
+#    UPSTASH_REDIS_REST_URL, and UPSTASH_REDIS_REST_TOKEN to .env.local.
+#    Manual entry and cost optimization run without API keys.
 
 # 4. Run development server
 npm run dev
@@ -56,227 +46,39 @@ npm run dev
 | Script | Description |
 |--------|-------------|
 | `npm run dev` | Start development server (`localhost:3000`) |
-| `npm run build` | Produce production build |
-| `npm run lint` | Run ESLint |
-| `npm run typecheck` | Run TypeScript strict check |
-| `npm test` | Run Vitest test suite |
-| `npm run test:watch` | Run tests in watch mode |
+| `npm run build` | Produce Next.js production build |
+| `npm run lint` | Run ESLint (`--max-warnings 0`) |
+| `npm run typecheck` | Run TypeScript strict type check (`tsc --noEmit`) |
+| `npm test` | Run full Vitest test suite |
+| `npm run test:watch` | Run Vitest in watch mode |
 
-## 📁 Project Structure
+## Implemented Capabilities (Phases 1–3)
 
-```
-TokenWise-AI/
-├── .github/
-│   └── workflows/
-│       └── ci.yml              # GitHub Actions CI
-├── src/
-│   ├── app/
-│   │   ├── layout.tsx          # Root layout
-│   │   ├── page.tsx            # Landing page
-│   │   └── costs/
-│   │       ├── page.tsx        # Cost results view
-│   │       └── form/
-│   │           └── page.tsx    # Multi-workload form
-│   ├── components/
-│   │   ├── ui/                 # shadcn/ui components
-│   │   └── layout/             # Layout components
-│   ├── forms/
-│   │   └── cost-form.schema.ts # Zod validation schema
-│   ├── lib/
-│   │   ├── calculations.ts     # Cost calculation engine
-│   │   └── storage.ts          # localStorage persistence
-│   ├── types/
-│   │   └── pricing.ts        # Typed model pricing registry
-│   └── styles/
-│       └── globals.css         # Tailwind globals
-├── __tests__/
-│   ├── forms/
-│   │   └── cost-form.test.ts   # Form validation tests
-│   └── calculations/
-│       └── cost-calc.test.ts   # Cost calculation tests
-├── .env.example                # Environment variable templates
-├── next.config.mjs             # Next.js config
-├── tailwind.config.mjs         # Tailwind config
-├── tsconfig.json               # TypeScript strict config
-├── package.json                # Dependencies and scripts
-├── vitest.config.mjs           # Vitest config
-├── README.md                   # This file
-├── PHASES.md                   # Phase roadmap
-├── PRD.md                      # Product requirements
-├── ARCHITECTURE.md             # System architecture
-├── RULES.md                    # Development rules
-├── DESIGN.md                   # UI/UX design guide
-└── FOLDER_STRUCTURE.md         # Folder structure doc
-```
+1. **Landing Page (`/`)**: Responsive navbar, two-column hero, illustrative dashboard preview, 7 supported AI providers, feature grid, workflow explanation, privacy guarantees, accessible FAQ accordions, and footer.
+2. **Optimizer Workspace (`/optimizer`)**:
+   - **Manual Entry**: Nine-field validated workload editor grouped by Model Configuration, Usage Metrics, Workload Requirements, and Optimization Opportunities, synchronized dynamically with `pricingRegistry`.
+   - **Describe with AI (`AIWorkloadIntake`)**: Natural-language input (`1–4,000` chars) backed by `/api/ai/extract-workloads`, editable workload review with `Provided` / `Inferred` / `Missing` field indicators, explicit unsupported-model warnings without silent substitution, and confirm-to-portfolio integration.
+   - **Portfolio Management**: Add, duplicate, remove, and confirmed reset actions with `localStorage` draft persistence.
+3. **Deterministic Cost Engine & Results Dashboard**:
+   - Full-precision intermediate math across quality-constrained model substitution, verified prompt caching (`>= 1,024` repeated prefix tokens, cache-write checks), verified batch pricing checks, and separate 20% Meterline committed discount.
+   - Largest-remainder integer-cent reconciliation (`allocateCentsExactly`) ensuring displayed incremental breakdown rows equal total monthly savings with zero penny discrepancy.
+   - Results dashboard displaying cost summary, savings chart, incremental breakdown, per-workload recommendations, up to 3 alternative models, pricing sources, assumptions, skipped reasons, and conditional business CTA.
 
-## 🌟 Features (Phase 1 MVP)
+## Security Model
 
-### ✅ Completed
-1. **Professional responsive SaaS landing page** — hero section, features, CTA
-2. **Multi-workload manual input form** — every field required by assignment
-   - Model selection (dropdown)
-   - Prompt tokens (number, required)
-   - Completion tokens (number, required)
-   - Cached tokens (number, required)
-   - Storage GB (number, required)
-   - Data Transfer GB (number, required)
-   - Cost per 1M tokens ($, required)
-   - Cost per GB/month ($, required)
-   - Cost per GB transfer ($, required)
-3. **Form validation and localStorage persistence** — Zod schema, errors shown inline, data persists across reloads
-4. **Typed model pricing registry foundation** — Zod-anchored types, inference from single schema
-5. **Initial automated tests** — form validation + cost calculation tests
-6. **GitHub Actions CI** — lint, type-check, and tests pipeline
-7. **Environment variable configuration and security** — `.env.example`, no secrets in client code
-8. **Required documentation skeletons** — PRD.md, ARCHITECTURE.md, RULES.md, PHASES.md, DESIGN.md, FOLDER_STRUCTURE.md, README.md
+- **Server-only credentials**: `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` never enter client bundles or `localStorage`.
+- **Atomic `$5` Daily Budget Cap (`src/lib/security/ai-budget.ts`)**: Lua `EVAL` reserves conservative per-request ceilings across concurrent requests and every retry attempt (`budget:{YYYY-MM-DD}` + `budget:reservation:{YYYY-MM-DD}`), accounts for `thoughtsTokenCount`, settles idempotently against the reservation's UTC day across midnight rollovers, and never releases reservations when upstream billing is uncertain (e.g., timeouts or 5xx failures).
+- **Atomic Spoof-Resistant Rate Limiting (`src/lib/security/rate-limit.ts`, `client-ip.ts`)**: Single-round-trip Lua `EVAL` window enforcement with SHA-256 bucket hashing that ignores client-spoofable forwarded headers unless `VERCEL=1` or `TRUST_PROXY_HEADERS=true`.
+- **Fail-Closed & Sanitized Errors**: Redis outages fail closed (`HTTP 503`) with manual-entry fallback; server logs and HTTP error responses never expose API keys, Redis tokens, or raw user descriptions.
 
-### 📋 Form Fields (All Required)
+## Documentation Index
 
-| Field | Type | Validation |
-|-------|------|------------|
-| Model | select | Required |
-| Prompt tokens | number | min: 0, required |
-| Completion tokens | number | min: 0, required |
-| Cached tokens | number | min: 0, required |
-| Storage GB | number | min: 0, required |
-| Data Transfer GB | number | min: 0, required |
-| Cost per 1M tokens ($) | number | min: 0, required |
-| Cost per GB/month ($) | number | min: 0, required |
-| Cost per GB transfer ($) | number | min: 0, required |
+- [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [PRICING_SOURCES.md](./PRICING_SOURCES.md)
+- [PROMPTS.md](./PROMPTS.md)
+- [TESTS.md](./TESTS.md)
+- [BUILD_LOG.md](./BUILD_LOG.md)
 
-### 🧮 Cost Calculation (Deterministic)
+## License
 
-```
-Total Cost = (prompt_tokens × cost_per_1M_prompt + completion_tokens × cost_per_1M_completion + cached_tokens × cost_per_1M_cached) / 1_000_000
-           + (storage_gb × cost_per_gb_month)
-           + (data_transfer_gb × cost_per_gb_transfer)
-```
-
-All cost inputs default to the same `cost_per_1M` value unless overridden per category.
-
-### 🎨 Design Highlights
-
-- **Mobile-first responsive**: 375px → 1280px+
-- **shadcn/ui components** with accessible defaults
-- **Lucide React** icons throughout
-- **Tailwind color palette**: `gray-50` to `gray-800` (brand-neutral, swap later)
-- **WCAG AA** color contrast minimum
-- **Dark mode** support via `dark:` Tailwind variants
-- **Keyboard-navigable** forms with focus-visible outlines
-
-## 🔐 Security
-
-### Critical Rules (Never Break)
-
-| Rule | Enforcement |
-|------|-------------|
-| **Never expose API keys or secrets** | `.env` in `.gitignore`, never in client code |
-| **All env vars via `.env.example` only** | Documents required vars, no values committed |
-| **Form data non-sensitive** | Only workload metadata, no credentials |
-| **localStorage no secrets** | Form state only, no API keys |
-
-### Environment Variables
-
-`.env.example` documents required variables (no values):
-
-```env
-# TokenWise AI — Environment Variables
-# =================================
-# None required for Phase 1 — all calculations are deterministic
-# based on submitted form data. Real API integrations (Gemini, etc.)
-# will require vars in Phase 2+.
-```
-
-## 🧪 Testing
-
-### Test Suites
-
-| Suite | Files | Description |
-|-------|-------|-------------|
-| Form validation | `__tests__/forms/cost-form.test.ts` | Zod schema validation, error messages |
-| Cost calculations | `__tests__/calculations/cost-calc.test.ts` | Deterministic cost engine, edge cases |
-
-### Running Tests
-
-```bash
-# Run all tests
-npm test
-
-# Run in watch mode
-npm run test:watch
-
-# Run with coverage
-npm test -- --coverage
-```
-
-### Coverage Goal
-
-- **Minimum 80%** business logic coverage
-- Form validation + cost calculation core paths
-- Edge cases: zero values, large numbers, invalid inputs
-
-## 📡 GitHub Actions CI
-
-### `.github/workflows/ci.yml`
-
-Automated pipeline on every push to `main`:
-
-1. **Lint** — ESLint + Prettier check
-2. **Type-check** — TypeScript strict mode
-3. **Test** — Vitest test suite with coverage
-
-### CI Status
-
-- All checks must pass before merging
-- No auto-deploy without manual review
-- Artifacts and build outputs excluded from git (`.gitignore`)
-
-## 🛠️ Development
-
-### Code Conventions
-
-| Convention | Standard |
-|------------|----------|
-| TypeScript | `strict: true`, no `any` where alternatives exist |
-| Components | shadcn/ui + Lucide React, accessible by default |
-| Validation | Zod schema-driven, types inferred |
-| Form handling | React Hook Form with `mode="onBlur"` |
-| Naming | PascalCase components, camelCase utilities |
-| Exports | All components exported from `src/components/ui/index.tsx` |
-| Commits | Conventional Commits: `type(scope): description` |
-
-### Branch & Git Workflow
-
-- All work on `main` branch
-- Conventional commit messages
-- `Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>` appended
-- No force pushes, no history rewriting
-- Pull requests reviewed before merge
-
-### Daily Progress
-
-- One meaningful change per day minimum
-- Track in `PHASES.md`
-- Commits reflect actual development time
-- Never backdate or fabricate entries
-
-## 🚦 Phase Roadmap
-
-| Phase | Focus |
-|-------|-------|
-| **Phase 0** | Project planning — documentation complete ✅ |
-| **Phase 1** | Project foundation — all MVP features ✅ (current) |
-| **Phase 2** | API integrations — Gemini, Supabase, Upstash, Resend |
-| **Phase 3** | Advanced features — Recharts visualizations, auto recommendations |
-| **Phase 4** | Production polish — performance, accessibility, CI/CD finalization |
-
-## 📄 License
-
-This project is open source under the MIT License.
-
-## 👨‍💻 Author
-
-**Mitesh Lohar** — Software Engineer & AI Enthusiast
-
-- GitHub: [@miteshlohar2005](https://github.com/miteshlohar2005)
-- Project: [TokenWise-AI](https://github.com/miteshlohar2005/TokenWise-AI)
+MIT License — Author: **Mitesh Lohar** ([@miteshlohar2005](https://github.com/miteshlohar2005))

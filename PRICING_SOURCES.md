@@ -94,6 +94,20 @@ On `2026-12-16`, official provider pricing documentation and search results were
   - Direct primary per-snapshot pricing tables for legacy 2024 model IDs (`mistral-large-2402`, `mistral-medium-2311`, `mistral-small-2409`, `deepseek-coder-v2`, `deepseek-r1`, `deepseek-v3`, `llama-3.1-8b-instant`, `llama-3.1-70b-versatile`, `mixtral-8x7b-32768`, `mixtral-8x7b`, `llama-3.1-70b`) could not be directly verified on `2026-12-16` because provider pages now foreground newer model families (`Mistral Small 4` / `Large 3`, `DeepSeek V4`, `GPT-OSS`) and search returned secondary summaries. Accordingly, `2026-06-15` remains recorded as the canonical registry snapshot date rather than fabricating `2026-12-16` per-model rate verifications.
 - **Batch & Cache-Write Pricing**: Direct per-model `cachedWritePricePerMillion` and `batchInputPricePerMillion`/`batchOutputPricePerMillion` remain unconfigured (`N/A`) in `registry.ts`; the engine skips batch and write-required caching where verified rates are absent.
 
+## Unresolved Pricing Audit Items
+
+The following items remain intentionally flagged rather than guessing or mutating deterministic `2026-06-15` baseline rates without full multi-provider re-verification:
+
+| Scope | Observed Gap / Outdated Snapshot | Engine Behavior Today |
+|---|---|---|
+| `gpt-4o` (OpenAI) | Registry holds `2026-06-15` snapshot (`$5.00` in / `$15.00` out / `$2.50` cached) vs. newer `$2.50` / `$10.00` / `$1.25` docs | Deterministic calculations use canonical registry values; pricing source date displayed |
+| `gpt-3.5-turbo` (OpenAI) | Legacy model largely deprecated/superseded; legacy docs cite `~$0.50` / `~$1.50` vs. `$0.05` / `$0.15` snapshot | Preserved for existing portfolios; future catalog refresh should retire or add GPT-4.1/GPT-5 tiers |
+| `gemini-1.5-pro`, `gemini-1.5-flash-8b` (Google Gemini) | `gemini-1.5-flash-8b` deprecated in newer docs (`$0.0375/$0.15`); `gemini-1.5-pro` docs list `$1.25/$5.00` vs. `$0.50/$1.50` snapshot | Supported IDs match `registry.ts`; newer Gemini 2.5/3.x workload models are not yet in `registry.ts` |
+| Anthropic Claude 3 (`opus`, `sonnet`, `haiku`) | Progressive legacy retirements noted; required `cachedWritePricePerMillion` not configured | Prompt caching is explicitly skipped with reason when cache-write pricing is unknown |
+| Mistral, DeepSeek, Groq, Together legacy 2024 snapshots | Provider pricing pages now foreground newer model generations; 2024 snapshot tables unconfirmed directly on `2026-12-16` | Retained with `2026-06-15` snapshot disclosure |
+| Batch pricing across all 20 models | `batchInputPricePerMillion` and `batchOutputPricePerMillion` are `undefined` | Batch optimization is explicitly skipped without fake 50% estimates |
+| AI Intake Gemini model rates (`src/lib/security/ai-budget.ts`) | Internal budget accounting tracks verified Gemini Flash / Flash-Lite rates (`gemini-3.5-flash-lite` `$0.30/$2.50`, etc.) separately from user workload registry | Unrecognized `GEMINI_MODEL` values fall back to conservative `$1.50/$7.50` per 1M cap |
+
 ## Verification Protocol
 
 - All pricing data cross-referenced against official provider documentation

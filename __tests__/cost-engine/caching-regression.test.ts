@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CostFormSchema } from "../../src/forms/cost-form.schema";
 import {
   MIN_CACHEABLE_PREFIX_TOKENS,
+  allocateCentsExactly,
   calculateBatchCost,
   calculatePromptCachingCost,
   optimizePortfolio,
@@ -220,5 +221,66 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
       portfolio.currentMonthlyCost - portfolio.optimizedMonthlyCost,
       1
     );
+  });
+
+  it("eliminates one-cent discrepancies between incremental breakdown items and total displayed savings", () => {
+    // Reproduce exact sub-cent remainders summing to +1 cent ($10.006 + $2.003 = $12.009 -> $12.01)
+    const allocated = allocateCentsExactly([10.006, 2.003, 0], 1201);
+    expect(allocated).toEqual([1001, 200, 0]);
+    expect(allocated.reduce((a, b) => a + b, 0)).toBe(1201);
+
+    // Zero-savings components never receive positive rounding adjustments
+    const zeroSafe = allocateCentsExactly([0.004, 0, 0], 1);
+    expect(zeroSafe).toEqual([1, 0, 0]);
+
+    // End-to-end fractional portfolio across odd token/request counts
+    const fractionalPortfolio = optimizePortfolio([
+      {
+        provider: "openai",
+        model: "gpt-4o",
+        monthlyRequests: 13_333,
+        averageInputTokens: 3_111,
+        averageOutputTokens: 377,
+        taskType: "chat",
+        qualityRequirement: "good-enough",
+        repeatedInputPrefix: 40,
+        batchEligibleRequests: 0,
+      },
+      {
+        provider: "anthropic",
+        model: "claude-3-sonnet-20240229",
+        monthlyRequests: 7_777,
+        averageInputTokens: 2_345,
+        averageOutputTokens: 211,
+        taskType: "chat",
+        qualityRequirement: "cheapest",
+        repeatedInputPrefix: 50,
+        batchEligibleRequests: 15,
+      },
+    ]);
+
+    const breakdownSumCents =
+      Math.round(fractionalPortfolio.breakdown.modelSubstitution * 100) +
+      Math.round(fractionalPortfolio.breakdown.promptCaching * 100) +
+      Math.round(fractionalPortfolio.breakdown.batchProcessing * 100) +
+      Math.round(fractionalPortfolio.breakdown.meterlineDiscount * 100);
+
+    const beforeMeterlineSumCents =
+      Math.round(fractionalPortfolio.breakdown.modelSubstitution * 100) +
+      Math.round(fractionalPortfolio.breakdown.promptCaching * 100) +
+      Math.round(fractionalPortfolio.breakdown.batchProcessing * 100);
+
+    expect(beforeMeterlineSumCents).toBe(
+      Math.round(fractionalPortfolio.monthlySavingsBeforeMeterline * 100)
+    );
+    expect(breakdownSumCents).toBe(Math.round(fractionalPortfolio.monthlySavings * 100));
+    expect(
+      Math.round(fractionalPortfolio.currentMonthlyCost * 100) -
+        Math.round(fractionalPortfolio.optimizedMonthlyCost * 100)
+    ).toBe(Math.round(fractionalPortfolio.monthlySavings * 100));
+    expect(
+      Math.round(fractionalPortfolio.optimizedMonthlyCostBeforeMeterline * 100) -
+        Math.round(fractionalPortfolio.meterlineDiscountAmount * 100)
+    ).toBe(Math.round(fractionalPortfolio.optimizedMonthlyCost * 100));
   });
 });

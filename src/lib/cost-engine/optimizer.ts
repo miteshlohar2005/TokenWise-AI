@@ -175,6 +175,99 @@ function getQualityTradeOffLabel(
   return "Most economical tier; verify accuracy on complex reasoning";
 }
 
+function centsToDollars(cents: number): number {
+  return cents / 100;
+}
+
+/**
+ * Distributes an integer cent total across positive raw dollar components using
+ * largest-remainder allocation so displayed breakdown items reconcile exactly.
+ */
+export function allocateCentsExactly(
+  rawAmounts: number[],
+  targetCents: number
+): number[] {
+  const safeTarget = Math.max(0, Math.round(targetCents));
+  const exactCents = rawAmounts.map((v) => Math.max(0, v * 100));
+  const allocated = exactCents.map((v) => Math.floor(v));
+  let diff = safeTarget - allocated.reduce((sum, v) => sum + v, 0);
+
+  if (diff > 0) {
+    const eligible = rawAmounts
+      .map((raw, index) => ({
+        index,
+        raw,
+        remainder: exactCents[index] - allocated[index],
+      }))
+      .filter((entry) => entry.raw > 0)
+      .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+
+    let cursor = 0;
+    while (diff > 0 && eligible.length > 0) {
+      allocated[eligible[cursor % eligible.length].index] += 1;
+      diff -= 1;
+      cursor += 1;
+    }
+  } else if (diff < 0) {
+    const reducible = allocated
+      .map((cents, index) => ({
+        index,
+        cents,
+        remainder: exactCents[index] - cents,
+      }))
+      .sort((a, b) => a.remainder - b.remainder || b.index - a.index);
+
+    let cursor = 0;
+    while (diff < 0 && reducible.some((entry) => allocated[entry.index] > 0)) {
+      const target = reducible[cursor % reducible.length];
+      if (allocated[target.index] > 0) {
+        allocated[target.index] -= 1;
+        diff += 1;
+      }
+      cursor += 1;
+    }
+  }
+
+  return allocated;
+}
+
+function reconcileMonthlySummary(input: {
+  baselineRaw: number;
+  modelSubRaw: number;
+  cachingRaw: number;
+  batchRaw: number;
+  beforeMeterlineRaw: number;
+  optimizedRaw: number;
+}) {
+  const baselineCents = Math.round(roundToCents(input.baselineRaw) * 100);
+  const beforeMeterlineCents = Math.round(roundToCents(input.beforeMeterlineRaw) * 100);
+  const optimizedCents = Math.round(roundToCents(input.optimizedRaw) * 100);
+
+  const savingsBeforeMeterlineCents = Math.max(0, baselineCents - beforeMeterlineCents);
+  const meterlineDiscountCents = Math.max(0, beforeMeterlineCents - optimizedCents);
+  const totalSavingsCents = Math.max(0, baselineCents - optimizedCents);
+
+  const [modelSubCents, cachingCents, batchCents] = allocateCentsExactly(
+    [input.modelSubRaw, input.cachingRaw, input.batchRaw],
+    savingsBeforeMeterlineCents
+  );
+
+  return {
+    baselineMonthlyCost: centsToDollars(baselineCents),
+    optimizedMonthlyCostBeforeMeterline: centsToDollars(beforeMeterlineCents),
+    meterlineDiscountMonthly: centsToDollars(meterlineDiscountCents),
+    optimizedMonthlyCost: centsToDollars(optimizedCents),
+    monthlySavingsBeforeMeterline: centsToDollars(savingsBeforeMeterlineCents),
+    monthlySavings: centsToDollars(totalSavingsCents),
+    breakdown: {
+      modelSubstitution: centsToDollars(modelSubCents),
+      promptCaching: centsToDollars(cachingCents),
+      batchProcessing: centsToDollars(batchCents),
+      meterlineDiscount: centsToDollars(meterlineDiscountCents),
+    },
+  };
+}
+
 export function calculatePromptCachingCost({
   monthlyRequests,
   averageInputTokens,
@@ -610,17 +703,18 @@ export function optimizeWorkload(
     optimizedMonthlyCostBeforeMeterlineRaw - meterlineDiscountMonthlyRaw
   );
 
-  const baselineMonthlyCost = roundToCents(baselineMonthlyCostRaw);
   const baselineAnnualCost = roundToCents(baselineMonthlyCostRaw * 12);
-  const optimizedMonthlyCostBeforeMeterline = roundToCents(
-    optimizedMonthlyCostBeforeMeterlineRaw
-  );
-  const meterlineDiscountMonthly = roundToCents(meterlineDiscountMonthlyRaw);
-  const optimizedMonthlyCost = roundToCents(optimizedMonthlyCostRaw);
   const optimizedAnnualCost = roundToCents(optimizedMonthlyCostRaw * 12);
 
-  const monthlySavingsBeforeMeterlineRaw =
-    baselineMonthlyCostRaw - optimizedMonthlyCostBeforeMeterlineRaw;
+  const reconciled = reconcileMonthlySummary({
+    baselineRaw: baselineMonthlyCostRaw,
+    modelSubRaw: modelSubstitutionSavingsRaw,
+    cachingRaw: promptCachingSavingsRaw,
+    batchRaw: batchProcessingSavingsRaw,
+    beforeMeterlineRaw: optimizedMonthlyCostBeforeMeterlineRaw,
+    optimizedRaw: optimizedMonthlyCostRaw,
+  });
+
   const totalMonthlySavingsRaw = baselineMonthlyCostRaw - optimizedMonthlyCostRaw;
   const savingsPercentageRaw =
     baselineMonthlyCostRaw > 0
@@ -635,17 +729,17 @@ export function optimizeWorkload(
     monthlyInputTokens,
     monthlyOutputTokens,
     baselineMonthlyCostRaw,
-    baselineMonthlyCost,
+    baselineMonthlyCost: reconciled.baselineMonthlyCost,
     baselineAnnualCost,
     optimizedMonthlyCostBeforeMeterlineRaw,
-    optimizedMonthlyCostBeforeMeterline,
+    optimizedMonthlyCostBeforeMeterline: reconciled.optimizedMonthlyCostBeforeMeterline,
     meterlineDiscountMonthlyRaw,
-    meterlineDiscountMonthly,
+    meterlineDiscountMonthly: reconciled.meterlineDiscountMonthly,
     optimizedMonthlyCostRaw,
-    optimizedMonthlyCost,
+    optimizedMonthlyCost: reconciled.optimizedMonthlyCost,
     optimizedAnnualCost,
-    monthlySavingsBeforeMeterline: roundToCents(monthlySavingsBeforeMeterlineRaw),
-    monthlySavings: roundToCents(totalMonthlySavingsRaw),
+    monthlySavingsBeforeMeterline: reconciled.monthlySavingsBeforeMeterline,
+    monthlySavings: reconciled.monthlySavings,
     annualSavings: roundToCents(totalMonthlySavingsRaw * 12),
     savingsPercentage: roundToCents(savingsPercentageRaw),
     breakdownRaw: {
@@ -654,12 +748,7 @@ export function optimizeWorkload(
       batchProcessing: batchProcessingSavingsRaw,
       meterlineDiscount: meterlineDiscountMonthlyRaw,
     },
-    breakdown: {
-      modelSubstitution: roundToCents(modelSubstitutionSavingsRaw),
-      promptCaching: roundToCents(promptCachingSavingsRaw),
-      batchProcessing: roundToCents(batchProcessingSavingsRaw),
-      meterlineDiscount: roundToCents(meterlineDiscountMonthlyRaw),
-    },
+    breakdown: reconciled.breakdown,
     recommendations,
     skippedReasons,
     alternativeModels,
@@ -684,7 +773,6 @@ export function optimizePortfolio(
   let cachingRaw = 0;
   let batchRaw = 0;
   let beforeMeterlineRaw = 0;
-  let meterlineRaw = 0;
   let optimizedRaw = 0;
 
   const sourceMap = new Map<string, PricingSourceSummary>();
@@ -699,7 +787,6 @@ export function optimizePortfolio(
     cachingRaw += res.breakdownRaw.promptCaching;
     batchRaw += res.breakdownRaw.batchProcessing;
     beforeMeterlineRaw += res.optimizedMonthlyCostBeforeMeterlineRaw;
-    meterlineRaw += res.meterlineDiscountMonthlyRaw;
     optimizedRaw += res.optimizedMonthlyCostRaw;
 
     for (const pricing of [res.currentPricing, res.optimizedPricing]) {
@@ -726,12 +813,20 @@ export function optimizePortfolio(
     }
   }
 
-  const monthlySavingsBeforeMeterlineRaw = baselineRaw - beforeMeterlineRaw;
   const monthlySavingsRaw = baselineRaw - optimizedRaw;
   const savingsPctRaw = baselineRaw > 0 ? (monthlySavingsRaw / baselineRaw) * 100 : 0;
 
+  const reconciled = reconcileMonthlySummary({
+    baselineRaw,
+    modelSubRaw,
+    cachingRaw,
+    batchRaw,
+    beforeMeterlineRaw,
+    optimizedRaw,
+  });
+
   const assumptions = [
-    "Intermediate calculations preserve full floating-point precision and round to cents ($0.01) only at presentation.",
+    "Intermediate calculations preserve full floating-point precision; displayed monthly savings use largest-remainder cent reconciliation so attribution rows equal total savings.",
     "Prompt caching requires >= 1,024 prefix tokens/request, verified cache-read support, and known cache-write pricing when required; hit rate defaults to 50%.",
     "Batch optimization applies only when verified batch input and output pricing exist in the registry.",
     "Optimization levers apply sequentially without double-counting: model substitution first, then non-overlapping batch and prompt caching.",
@@ -742,22 +837,17 @@ export function optimizePortfolio(
     workloadCount: workloadResults.length,
     totalMonthlyInputTokens: totalInputTokens,
     totalMonthlyOutputTokens: totalOutputTokens,
-    currentMonthlyCost: roundToCents(baselineRaw),
+    currentMonthlyCost: reconciled.baselineMonthlyCost,
     currentAnnualCost: roundToCents(baselineRaw * 12),
-    optimizedMonthlyCostBeforeMeterline: roundToCents(beforeMeterlineRaw),
-    meterlineDiscountAmount: roundToCents(meterlineRaw),
-    optimizedMonthlyCost: roundToCents(optimizedRaw),
+    optimizedMonthlyCostBeforeMeterline: reconciled.optimizedMonthlyCostBeforeMeterline,
+    meterlineDiscountAmount: reconciled.meterlineDiscountMonthly,
+    optimizedMonthlyCost: reconciled.optimizedMonthlyCost,
     optimizedAnnualCost: roundToCents(optimizedRaw * 12),
-    monthlySavingsBeforeMeterline: roundToCents(monthlySavingsBeforeMeterlineRaw),
-    monthlySavings: roundToCents(monthlySavingsRaw),
+    monthlySavingsBeforeMeterline: reconciled.monthlySavingsBeforeMeterline,
+    monthlySavings: reconciled.monthlySavings,
     annualSavings: roundToCents(monthlySavingsRaw * 12),
     savingsPercentage: roundToCents(savingsPctRaw),
-    breakdown: {
-      modelSubstitution: roundToCents(modelSubRaw),
-      promptCaching: roundToCents(cachingRaw),
-      batchProcessing: roundToCents(batchRaw),
-      meterlineDiscount: roundToCents(meterlineRaw),
-    },
+    breakdown: reconciled.breakdown,
     workloads: workloadResults,
     alternativeModels: Array.from(alternativeMap.values()).slice(0, 3),
     pricingSources: Array.from(sourceMap.values()),

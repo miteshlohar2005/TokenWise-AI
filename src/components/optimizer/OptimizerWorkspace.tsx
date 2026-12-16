@@ -39,6 +39,7 @@ import {
 } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { FormField } from "../ui/FormField";
+import { AIWorkloadIntake } from "./AIWorkloadIntake";
 import { CalculateSavingsPanel } from "./CalculateSavingsPanel";
 import { WorkloadCard } from "./WorkloadCard";
 
@@ -84,6 +85,7 @@ export function OptimizerWorkspace() {
   });
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [inputMode, setInputMode] = useState<"manual" | "ai">("manual");
   const skipNextSaveRef = useRef(false);
 
   const defaultValues = useMemo(() => createDefaultWorkload(), []);
@@ -243,6 +245,19 @@ export function OptimizerWorkspace() {
     setWorkloads(nextWorkloads);
     persistSnapshot(sanitizeDraft(getValues()), nextWorkloads);
     setActionFeedback(`Added ${PROVIDER_LABELS[data.provider] ?? data.provider} (${data.model}) workload.`);
+  };
+
+  const handleConfirmAIWorkloads = (confirmedWorkloads: CostFormSchema[]) => {
+    if (confirmedWorkloads.length === 0) return;
+    const nextWorkloads = [...workloads, ...confirmedWorkloads];
+    setWorkloads(nextWorkloads);
+    persistSnapshot(sanitizeDraft(getValues()), nextWorkloads);
+    setInputMode("manual");
+    setActionFeedback(
+      `Added ${confirmedWorkloads.length} confirmed AI ${
+        confirmedWorkloads.length === 1 ? "workload" : "workloads"
+      }.`
+    );
   };
 
   const handleDuplicateWorkload = (index: number) => {
@@ -450,27 +465,71 @@ export function OptimizerWorkspace() {
           aria-labelledby="workload-editor-heading"
           className="lg:col-span-7 rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-card"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4 mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4 mb-5">
             <div>
               <h2 id="workload-editor-heading" className="text-lg font-bold text-foreground">
                 Add a Workload
               </h2>
               <p className="text-xs text-muted mt-0.5">
-                All 9 fields are validated automatically before adding to your workload portfolio.
+                Enter workload metrics manually or describe your AI usage in plain English.
               </p>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleLoadSampleWorkload}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              Fill sample
-            </Button>
+            {inputMode === "manual" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleLoadSampleWorkload}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Fill sample
+              </Button>
+            )}
           </div>
 
-          {submitCount > 0 && errorList.length > 0 && (
+          {/* Input Mode Switcher: Manual Entry vs Describe with AI */}
+          <div
+            role="group"
+            aria-label="Workload input mode"
+            className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface-muted p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={inputMode === "manual"}
+              onClick={() => setInputMode("manual")}
+              className={cn(
+                "h-10 rounded-lg px-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer",
+                inputMode === "manual"
+                  ? "bg-surface text-foreground shadow-xs border border-border"
+                  : "text-muted hover:text-foreground"
+              )}
+            >
+              Manual Entry
+            </button>
+            <button
+              type="button"
+              aria-pressed={inputMode === "ai"}
+              onClick={() => setInputMode("ai")}
+              className={cn(
+                "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer",
+                inputMode === "ai"
+                  ? "bg-surface text-primary shadow-xs border border-primary-border"
+                  : "text-muted hover:text-foreground"
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Describe with AI
+            </button>
+          </div>
+
+          {inputMode === "ai" && (
+            <AIWorkloadIntake
+              onConfirmWorkloads={handleConfirmAIWorkloads}
+              onCancel={() => setInputMode("manual")}
+            />
+          )}
+
+          {inputMode === "manual" && submitCount > 0 && errorList.length > 0 && (
             <div
               role="alert"
               className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800"
@@ -483,7 +542,12 @@ export function OptimizerWorkspace() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit(onAddWorkload)} noValidate className="space-y-6">
+          <form
+            onSubmit={handleSubmit(onAddWorkload)}
+            noValidate
+            hidden={inputMode !== "manual"}
+            className={cn("space-y-6", inputMode !== "manual" && "hidden")}
+          >
             {/* Group 1: Model Configuration */}
             <fieldset className="rounded-xl border border-border bg-background/60 p-4 sm:p-5 space-y-4">
               <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-primary inline-flex items-center gap-1.5">

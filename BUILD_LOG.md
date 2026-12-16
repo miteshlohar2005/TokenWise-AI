@@ -191,3 +191,31 @@ Remaining genuine blockers: Documentation files (`PRICING_SOURCES.md`, `MODEL_TI
 - Audited provider pricing documentation on `2026-12-16` and updated `PRICING_SOURCES.md` with actual verification findings, explicit disclosure of unavailable primary per-snapshot evidence for legacy 2024 models, and rate changes observed vs. the `2026-06-15` canonical test registry snapshot
 - Added `__tests__/pricing/registry-form-consistency.test.ts` (6 tests) and an unsupported saved-workload recovery test in `__tests__/components/optimizer-integration.test.tsx` (99 tests total across 12 test files)
 - Updated `TESTS.md`, `ARCHITECTURE.md`, and `BUILD_LOG.md`
+
+## Phase 3 AI Workload Intake, HTTP 502 Fix, Security Hardening & Financial Consistency
+
+### AI Workload Intake & Live Gemini Structured Output
+- Implemented `src/lib/ai/` (`prompts.ts`, `extraction-schema.ts`, `gemini.ts`, `extract-workloads.ts`, `types.ts`), `src/app/api/ai/extract-workloads/route.ts`, and `src/components/optimizer/AIWorkloadIntake.tsx` integrated inside `src/components/optimizer/OptimizerWorkspace.tsx` (`Manual Entry` / `Describe with AI` tabs)
+- Configured `src/lib/security/redis.ts` with an Upstash REST adapter (`EVAL` + `/pipeline`) alongside `ioredis` support so server routes operate cleanly with Upstash REST credentials
+- Diagnosed and resolved the live `HTTP 502` extraction failure caused by:
+  - Aliased/mixed-case model and enum labels (e.g., `"GPT-4o Mini"`, `"Good enough"`, `"Code generation"`, `"PROVIDED"`) -> normalized via `aiExtractionResponseSchema` while preserving unsupported model identifiers (`gemini-1.0-pro`) for explicit user review
+  - Gemini `400 INVALID_ARGUMENT` (`"too many states for serving"`) triggered by integer `minimum`/`maximum` (`0..100`) and array `minItems`/`maxItems` (`1..10`) constraints in `responseJsonSchema` -> simplified `AI_EXTRACTION_RESPONSE_JSON_SCHEMA` to Gemini's supported subset while retaining strict Zod validation server-side
+  - Explicit handling and sanitized `stderr` diagnostic logging for `finishReason` (`MAX_TOKENS`, `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`), `statusCode === 400`, and `thoughtsTokenCount` token accounting
+- Verified all 5 live extraction scenarios (`HTTP 200` for GPT-4o Mini 9 fields, GPT-4o missing fields, multi-workload extraction, unsupported `gemini-1.0-pro` preservation; `HTTP 400` for empty input) against `http://localhost:3001/api/ai/extract-workloads`
+
+### Security Hardening Audit
+- **Atomic Budget & Retry Accounting (`src/lib/security/ai-budget.ts`, `src/lib/ai/extract-workloads.ts`)**:
+  - Updated `extractWorkloadsAPI` to reserve budget independently before every Gemini attempt including retries, rather than sharing one reservation across retries
+  - Preserved reservations whenever upstream billing is uncertain (`timeout` or 5xx/network failure without usage metadata) instead of releasing reservations to `$0`, while settling actual usage (including `thoughtsTokenCount`) when `usageMetadata` is returned
+  - Embedded UTC dates (`res:{YYYY-MM-DD}:...`) in reservation IDs so requests crossing `00:00:00 UTC` reconcile idempotently against the reserved day
+- **Atomic Spoof-Resistant Rate Limiting & Fail-Closed Behavior (`src/lib/security/rate-limit.ts`, `src/lib/security/client-ip.ts`, `src/app/api/ai/extract-workloads/route.ts`)**:
+  - Replaced pipeline rate-limiting and fail-open fallbacks with single atomic Lua `EVAL` (`INCR` + `PEXPIRE` on first hit + `PTTL`) failing closed (`HTTP 503` when Redis is unavailable or failing)
+  - Hardened `getClientIP()` with SHA-256 salted hashing and ignored spoofable proxy headers (`X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`) unless running on Vercel (`VERCEL=1`) or with `TRUST_PROXY_HEADERS=true`
+
+### Financial Consistency & Rounding Reconciliation
+- Eliminated the one-cent discrepancy between displayed incremental breakdown rows and total displayed monthly savings in `src/lib/cost-engine/optimizer.ts` via deterministic largest-remainder integer-cent allocation (`allocateCentsExactly`) while preserving full floating-point intermediate math
+- Documented unresolved pricing audit items in `PRICING_SOURCES.md`
+- Updated `README.md`, `ARCHITECTURE.md`, `PROMPTS.md`, `TESTS.md`, `PRICING_SOURCES.md`, `.env.example`, and removed temporary `.cjs` diagnostic scratch scripts
+
+### Phase 3 Final Verification Summary
+- Added `__tests__/ai/extraction-schema-and-gemini.test.ts` (7 tests) and `__tests__/security/ai-budget-and-rate-limit.test.ts` (7 tests), plus rounding reconciliation and AI reload persistence regression tests (**15 test files, 117 passing tests**)
