@@ -1,0 +1,59 @@
+{
+  "name": "tokenwise-ai",
+  "version": "1.0.0",
+  "description": "TokenWise AI is a comprehensive LLM Cost Optimizer SaaS platform that helps developers and organizations track, calculate, and optimize their LLM spending. The application provides deterministic cost calculations, multi-workload input tracking, and cost breakdown visualizations — all without exposing API keys or secrets.",
+  "main": "index.js",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miteshlohar2005/TokenWise-AI.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/miteshlohar2005/TokenWise-AI/issues"
+  },
+  "homepage": "https://github.com/miteshlohar2005/TokenWise-AI#readme",
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.20",
+    "autoprefixer": "^10.7.1",
+    "lucide-react": "^1.92.0",
+    "next": "^16.5.2",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.93.0",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jsdom": "^29.1.1",
+    "typescript": "^5.7.2",
+    "vite": "^8.4.4",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^5.1.2"
+  }
+}

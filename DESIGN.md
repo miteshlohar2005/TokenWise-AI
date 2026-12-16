@@ -3,198 +3,92 @@
 ## 1. Design Principles
 
 ### 1.1 Mobile-First Responsive Design
-- All layouts start at 375px (mobile) and scale up
-- Breakpoints: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px)
-- Nothing fixed-width; everything uses Tailwind's responsive system
+- All layouts start at `375px` (mobile) and scale across `sm` (`640px`), `md` (`768px`), `lg` (`1024px`), and `xl` (`1280px`)
+- Fluid container grids (`max-w-7xl`) with responsive padding (`px-4 sm:px-6 lg:px-8`) and zero fixed-width overflow
 
-### 1.2 Brand-Neutral Color Palette
-- Tailwind default slate/gray palette
-- Custom colors swapped in later per `ARCHITECTURE.md` §4.5
-- Current usage: `gray-50`, `gray-100`, `gray-200`, `gray-600`, `gray-800`
-- Contrast: minimum 4.5:1 for AA, 3:1 for large text (WCAG AA)
+### 1.2 Color Palette & Tailwind CSS v4 Tokens
+Registered in `src/styles/globals.css` using Tailwind CSS v4 `@theme`:
+- **Primary Accent (Blue)**: `--color-primary: #1d4ed8`, `--color-primary-hover: #1e40af`, `--color-primary-light: #eff6ff`, `--color-primary-border: #bfdbfe`
+- **Financial Savings (Green)**: `--color-savings: #15803d`, `--color-savings-bg: #f0fdf4`, `--color-savings-border: #bbf7d0`
+- **Surfaces & Neutrals**: `--color-background: #f8fafc`, `--color-surface: #ffffff`, `--color-surface-muted: #f1f5f9`
+- **Typography & Borders**: `--color-foreground: #0f172a`, `--color-muted: #475569`, `--color-subtle: #64748b`, `--color-border: #e2e8f0`, `--color-border-strong: #cbd5e1`
+- **Status**: `--color-success: #166534`, `--color-error: #dc2626`, `--color-warning: #b45309`
+- Contrast targets WCAG AA (4.5:1 normal text, 3:1 large text)
 
 ### 1.3 Typography
-- Base font: `Inter` or system font stack
-- Headings scale: `text-xs` → `text-lg` → `text-xl` → `text-2xl` → `text-4xl`
-- Line height: proportional to font size
-- Maximum line length: 76 characters for body text
+- Sans stack (`--font-sans`): `"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`
+- Mono stack (`--font-mono`): `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
+- Tabular numerals (`tabular-nums`) for request volumes, token counts, percentages, and illustrative financial previews
 
 ### 1.4 Iconography
-- Lucide React for all icons
-- Consistent 20px-24px stroke width where applicable
-- No custom icon sets in Phase 1
-- Icons have `aria-hidden="true"` when purely decorative
+- `lucide-react` icons across navigation, feature cards, form groups, status indicators, and card actions
+- Decorative icons marked `aria-hidden="true"`
 
-### 1.5 Spacing & Layout
-- Base unit: 4px (Tailwind's default)
-- Spacing scale: `0` (0px) → `1` (4px) → `2` (8px) → `3` (12px) → `4` (16px) → `6` (24px) → `8` (32px) → `10` (40px) → `12` (48px) → `16` (64px)
-- Padding/margin use same scale
-- Card components: `max-w-2xl` on wide screens, full-width on mobile
+### 1.5 Component Architecture
+Reusable components live under `src/components/`:
+- `ui/Button.tsx` (`Button`, `ButtonLink`)
+- `ui/SectionHeading.tsx` (`SectionHeading`)
+- `ui/FormField.tsx` (`FormField`)
+- `layout/Navbar.tsx` (`Navbar`)
+- `layout/Footer.tsx` (`Footer`)
+- `landing/HeroPreview.tsx` (`HeroPreview`)
+- `landing/FeatureCard.tsx` (`FeatureCard`)
+- `landing/ProviderList.tsx` (`ProviderList`)
+- `landing/FAQAccordion.tsx` (`FAQAccordion`)
+- `optimizer/WorkloadCard.tsx` (`WorkloadCard`)
+- `optimizer/OptimizerWorkspace.tsx` (`OptimizerWorkspace`)
 
-### 1.6 Component Design
-- shadcn/ui primitives as building blocks
-- All components exported from `src/components/ui/index.tsx`
-- Props interface follows TypeScript strict mode
-- `className` prop for customization
-- `cn()` helper from `tailwind-merge` for conditional classes
+---
 
 ## 2. Page Designs
 
 ### 2.1 Landing Page (`src/app/page.tsx`)
-```
-┌─────────────────────────────────────────────────────┐
-│                     Header                           │
-│  • Logo (left)                                       │
-│  • Nav links (right): Features, Pricing, Sign in   │
-└─────────────────────────────────────────────────────┘
+Structured as an original Linear/Vercel/Stripe-inspired B2B SaaS page with clear separation between implemented Phase 1 capabilities and upcoming Phase 2–4 milestones:
+1. **Navigation (`Navbar`)**: Sticky header with TokenWise AI wordmark, section anchors, Optimizer link, `"No login required"` status pill, mobile drawer, and primary CTA
+2. **Two-Column Hero + Primary CTA**: Left column value proposition, primary CTA to `/optimizer`, secondary anchor to `#how-it-works`, trust badges; right column `HeroPreview`
+3. **Product Dashboard Preview (`HeroPreview`)**: Illustrative multi-workload optimization summary clearly labeled **"Illustrative preview"**
+4. **Supported AI Providers (`ProviderList`)**: Cards for all 7 Zod-validated providers (`openai`, `anthropic`, `google-gemini`, `mistral`, `deepseek`, `groq`, `together`)
+5. **Six Feature Cards (`FeatureCard`)**: Three **Available now** cards and three **Coming soon** cards
+6. **Three-Step How It Works**: Step-by-step workflow from workload inventory to prefix/batch quantification to upcoming pricing comparison
+7. **Privacy & Transparency**: No API keys, browser-only draft storage, zero fabricated benchmarks, no signup gate
+8. **Five Accessible FAQ Accordions (`FAQAccordion`)**: Keyboard-accessible disclosure panels
+9. **Final CTA Section**: High-contrast dark slate conversion block linking to `/optimizer`
+10. **Footer (`Footer`)**: Product navigation, privacy summary, GitHub repository link, and copyright
 
-┌─────────────────────────────────────────────────────┐
-│                     Hero Section                     │
-│  • Main headline: "Optimize Your LLM Costs"         │
-│  • Subhead: "Track, calculate, and reduce your AI   │
-│    spending with precision"                         │
-│  • CTA button: "Start Tracking →"                    │
-│  • Decorative illustration/graphic                   │
-└─────────────────────────────────────────────────────┘
+### 2.2 Optimizer Workspace (`src/app/optimizer/page.tsx`)
+Canonical multi-workload financial analysis workspace (`src/app/costs/form/page.tsx` redirects to `/optimizer`):
+- **Workspace Header**: `"AI Cost Intelligence"` badge, heading, description, live workload count pill, live browser draft persistence indicator (`"Draft saved"`, `"Draft restored"`, `"Draft cleared"`), and **Reset workspace** trigger
+- **Grouped 9-Field Form**:
+  1. **Model Configuration**: `provider`, `model` (filtered dynamically via `providerModels` and controlled with React Hook Form `Controller` so dependent `<option>` values stay synchronized)
+  2. **Usage Metrics**: `monthlyRequests`, `averageInputTokens`, `averageOutputTokens`
+  3. **Workload Requirements**: `taskType`, `qualityRequirement`
+  4. **Optimization Opportunities**: `repeatedInputPrefix`, `batchEligibleRequests`
+- **Portfolio Panel**: `"Usage overview"` volume summary (requests and tokens only — no fake cost math), `"Cost analysis coming soon"` notice, empty state, and responsive `WorkloadCard` list with **Duplicate** and **Remove** actions
+- **Reset Confirmation Modal**: Accessible `role="dialog"` with `Escape` support to wipe configured workloads and clear saved browser drafts
 
-┌─────────────────────────────────────────────────────┐
-│                     Features Section                 │
-│  • 3-column grid (mobile: 1 column)                  │
-│    • Model Tracking                                  │
-│    • Cost Calculation                                │
-│    • Savings Recommendations                         │
-│  • "Learn More" CTAs                                 │
-└─────────────────────────────────────────────────────┘
+---
 
-┌─────────────────────────────────────────────────────┐
-│                     Footer                           │
-│  • Copyright 2026 TokenWise AI                       │
-│  • Links: GitHub, Terms, Privacy                     │
-└─────────────────────────────────────────────────────┘
-```
+## 3. Form Field Specifications & Validation
 
-### 2.2 Cost Form (`src/app/costs/form/page.tsx`)
-```
-┌─────────────────────────────────────────────────────┐
-│                     Page Header                       │
-│  • "Track LLM Costs" title + back arrow              │
-└─────────────────────────────────────────────────────┘
+Single source of truth in `src/forms/cost-form.schema.ts` using `costFormSchemaWithValidation`:
 
-┌─────────────────────────────────────────────────────┐
-│                     Form Card                        │
-│  • Card background with subtle shadow                │
-│  • Form fields stacked vertically (mobile)           │
-│    • Model select                                    │
-│    • Prompt tokens (number)                          │
-│    • Completion tokens (number)                      │
-│    • Cached tokens (number)                          │
-│    • Storage GB (number)                             │
-│    • Data Transfer GB (number)                       │
-│    • Cost per 1M tokens ($)                          │
-│    • Cost per GB/month ($)                           │
-│    • Cost per GB transfer ($)                        │
-│  • All fields required                               │
-│  • Real-time validation errors shown                 │
-│  • Submit button: "Calculate Costs"                  │
-│  • "Clear" button to reset form                      │
-└─────────────────────────────────────────────────────┘
+| Field | Group | Type | Validation |
+|-------|-------|------|------------|
+| `provider` | Model Configuration | select | 7 supported provider enum values |
+| `model` | Model Configuration | select | Non-empty trimmed string valid for `provider` |
+| `monthlyRequests` | Usage Metrics | number | Positive integer (`>= 1`, `<= Number.MAX_SAFE_INTEGER`) |
+| `averageInputTokens` | Usage Metrics | number | Non-negative integer (`>= 0`, `<= Number.MAX_SAFE_INTEGER`) |
+| `averageOutputTokens` | Usage Metrics | number | Non-negative integer (`>= 0`, `<= Number.MAX_SAFE_INTEGER`) |
+| `taskType` | Workload Requirements | select | `chat`, `classification`, `summarisation`, `code-generation`, `rag`, `agentic` |
+| `qualityRequirement` | Workload Requirements | select | `frontier`, `good-enough`, `cheapest` |
+| `repeatedInputPrefix` | Optimization Opportunities | number | Integer `0`–`100` (default `0`) |
+| `batchEligibleRequests` | Optimization Opportunities | number | Integer `0`–`100` (default `0`) |
 
-┌─────────────────────────────────────────────────────┐
-│                     Cost Breakdown                   │
-│  • Post-submission: cost breakdown displayed         │
-│  • Pie chart: compute vs storage vs data transfer    │
-│  • Table: itemized costs by category                 │
-│  • "Save to localStorage" indicator                  │
-│  • "Recalculate" button                              │
-└─────────────────────────────────────────────────────┘
-```
+---
 
-### 2.3 Cost Results (`src/app/costs/page.tsx`)
-```
-┌─────────────────────────────────────────────────────┐
-│                     Header + Breadcrumbs             │
-│  • "TokenWise AI" + "Costs" breadcrumb               │
-└─────────────────────────────────────────────────────┘
+## 4. Interaction Patterns & Persistence
 
-┌─────────────────────────────────────────────────────┐
-│                     Summary Card                     │
-│  • Total cost per month                              │
-│  • Breakdown by category (pie chart)                 │
-│  • Comparison to previous submission (if any)        │
-└─────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────┐
-│                     Recommendations                 │
-│  • Deterministic recommendations based on input      │
-│  • "Consider cached tokens for repeated prompts"     │
-│  • "Evaluate model for cost/performance"             │
-│  • "Review data transfer patterns"                   │
-└─────────────────────────────────────────────────────┘
-```
-
-## 3. Form Field Specifications
-
-| Field | Type | Validation | Error Message |
-|-------|------|------------|---------------|
-| Model | select | required | "Select a model" |
-| Prompt tokens | number | min: 0, required | "Enter prompt tokens" |
-| Completion tokens | number | min: 0, required | "Enter completion tokens" |
-| Cached tokens | number | min: 0, required | "Enter cached tokens" |
-| Storage GB | number | min: 0, required | "Enter storage GB" |
-| Data Transfer GB | number | min: 0, required | "Enter data transfer GB" |
-| Cost per 1M tokens ($) | number | min: 0, required | "Enter cost per 1M tokens" |
-| Cost per GB/month ($) | number | min: 0, required | "Enter cost per GB/month" |
-| Cost per GB transfer ($) | number | min: 0, required | "Enter cost per GB transfer" |
-
-## 4. Interaction Patterns
-
-### 4.1 Form State
-- React Hook Form with `mode="onBlur"` + `revalidateMode="onChange"`
-- Zod schema validates on submit and on blur
-- Error messages displayed inline below each field
-- Success state: green border + checkmark icon
-
-### 4.2 localStorage Persistence
-- Key: `tokenwise_form_state_v1`
-- Serialized form data persists across reloads
-- On form load, restore from localStorage if present
-- "Clear storage" link in footer resets persistence
-- Version key for future schema changes
-
-### 4.3 Cost Calculation
-- Instant calculation on submit
-- No page reload
-- Results rendered in-place below form
-- "Calculate another" returns form to pristine state
-
-### 4.4 Error Handling
-- Validation errors: red border + error message
-- Server errors: toast notification (if backend exists)
-- Network errors: fallback to last known good state
-- All errors logged to console (development only)
-
-## 5. Accessibility Checklist
-
-- [ ] All form fields have `<label>` elements or `aria-label`
-- [ ] Color contrast: 4.5:1 minimum for normal text, 3:1 for large text
-- [ ] Focus-visible outlines on all interactive elements
-- [ ] Keyboard navigable: Tab order logical, no trap focus
-- [ ] Error announcements for screen readers (`role="alert"`)
-- [ ] Lucide icons have `aria-hidden="true"`, decorative only
-- [ ] Skip links for navigation (mobile)
-- [ ] Page language declared: `<html lang="en">`
-- [ ] Form submit accessible: Enter key triggers submit, not new line
-
-## 6. Responsive Breakpoints
-
-| Screen | Width | Layout Changes |
-|--------|-------|----------------|
-| Mobile | <640px | Full-width forms, single column, stacked |
-| Tablet | 640-1024px | Two-column layouts where appropriate |
-| Desktop | >1024px | Wider cards, multi-column grids, more whitespace |
-
-## 7. Dark Mode
-- Tailwind `dark:` variants where appropriate
-- shadcn/ui components support dark mode out of box
-- Color palette adapts: `gray-50` → `gray-900` in dark
-- Preference respects `prefers-color-scheme`
+- **Validation**: React Hook Form (`mode: "onBlur"`, `reValidateMode: "onChange"`) with `@hookform/resolvers/zod`
+- **Persistence (`src/lib/storage.ts`)**: Versioned key `tokenwise-ai:workload-draft:v1` (`WORKSPACE_SCHEMA_VERSION = 1`) storing `draft` and `workloads`
+- **Resilience**: Corrupted JSON, invalid objects, outdated schema versions, and unavailable `localStorage` fall back cleanly to defaults and display an explicit status/warning banner
+- **Accessibility**: Native `<label htmlFor>`, `aria-describedby` helper text, `role="alert"` inline errors, `focus-visible` outlines, 44px touch targets on primary controls, Escape-dismissible dialogs/menus, and `data-scroll-behavior="smooth"` on `<html>` for clean Next.js route transitions
