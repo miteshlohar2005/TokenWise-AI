@@ -22,6 +22,15 @@ export function SavingsBreakdown({ result }: SavingsBreakdownProps) {
       amount: result.breakdown.modelSubstitution,
       note: "Quality-constrained model tier optimization",
     },
+    ...(result.breakdown.intelligentRouting > 0
+      ? [
+          {
+            label: "Intelligent routing (80/20)",
+            amount: result.breakdown.intelligentRouting,
+            note: "80% mid-tier/economical + 20% flagship fallback",
+          },
+        ]
+      : []),
     {
       label: "Prompt caching",
       amount: result.breakdown.promptCaching,

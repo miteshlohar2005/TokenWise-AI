@@ -21,6 +21,7 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
     const modelWithCacheWrite: PricingRecord = {
       ...gpt4o,
       provider: "custom-cache",
+      inputPricePerMillion: 5.0,
       cachedWritePricePerMillion: 6.25, // 1.25x $5.00 input rate
       cachedInputPricePerMillion: 0.5,
       pricingConditions: ["cache-read-available", "cache-write-required"],
@@ -64,7 +65,7 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
   });
 
   it("does not assume free cache writes when required cache-write pricing is unknown", () => {
-    // Anthropic requires cache-write pricing and registry has cachedWritePricePerMillion === undefined
+    // Anthropic requires cache-write pricing and registry leaves cachedWritePricePerMillion undefined
     const result = calculatePromptCachingCost({
       monthlyRequests: 10000,
       averageInputTokens: 4000,
@@ -136,8 +137,8 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
       provider: "openai",
       model: "gpt-4o",
       monthlyRequests: 100,
-      averageInputTokens: 5,
-      averageOutputTokens: 1, // 500 in ($0.0025) + 100 out ($0.0015) = $0.004 raw/month
+      averageInputTokens: 8,
+      averageOutputTokens: 2, // 800 in ($0.002) + 200 out ($0.002) = $0.004 raw/month at live $2.50/$10.00
       taskType: "chat",
       qualityRequirement: "frontier",
       repeatedInputPrefix: 0,
@@ -159,7 +160,7 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
       monthlyInputTokens: 2_000_000_000,
       monthlyOutputTokens: 500_000_000,
       batchEligibleRequests: 30,
-      pricing: gpt4o,
+      pricing: mistralLarge,
     });
 
     expect(batchResult.applied).toBe(false);
@@ -168,11 +169,52 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
       calculateMonthlyCost({
         monthlyInputTokens: 2_000_000_000,
         monthlyOutputTokens: 500_000_000,
-        inputPricePerMillion: gpt4o.inputPricePerMillion,
-        outputPricePerMillion: gpt4o.outputPricePerMillion,
+        inputPricePerMillion: mistralLarge.inputPricePerMillion,
+        outputPricePerMillion: mistralLarge.outputPricePerMillion,
       })
     );
     expect(batchResult.skippedReason).toContain("verified batch pricing is not configured");
+  });
+
+  it("applies verified OpenAI Batch API 50% rates and production 80/20 intelligent routing without double counting", () => {
+    const gpt4oMini = pricingRegistry.getModel("gpt-4o-mini")!;
+    const batchVerified = calculateBatchCost({
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 500_000,
+      batchEligibleRequests: 40,
+      pricing: gpt4oMini,
+    });
+    expect(batchVerified.applied).toBe(true);
+    expect(batchVerified.savingsRaw).toBeGreaterThan(0);
+
+    // Code generation with good-enough quality triggers 80/20 intelligent routing + batch + caching cleanly
+    const routed = optimizeWorkload({
+      provider: "openai",
+      model: "gpt-4o",
+      monthlyRequests: 100_000,
+      averageInputTokens: 4000,
+      averageOutputTokens: 500,
+      taskType: "code-generation",
+      qualityRequirement: "good-enough",
+      repeatedInputPrefix: 40,
+      batchEligibleRequests: 25,
+    });
+
+    expect(routed.routing.applied).toBe(true);
+    expect(routed.routing.routedSharePct).toBe(80);
+    expect(routed.routing.retainedSharePct).toBe(20);
+    expect(routed.breakdownRaw.intelligentRouting).toBeGreaterThan(0);
+    expect(routed.breakdownRaw.modelSubstitution).toBe(0);
+
+    const portfolio = optimizePortfolio([routed.workload]);
+    expect(portfolio.breakdown.intelligentRouting).toBe(routed.breakdown.intelligentRouting);
+    const totalAttributionCents =
+      Math.round(portfolio.breakdown.modelSubstitution * 100) +
+      Math.round(portfolio.breakdown.intelligentRouting * 100) +
+      Math.round(portfolio.breakdown.promptCaching * 100) +
+      Math.round(portfolio.breakdown.batchProcessing * 100) +
+      Math.round(portfolio.breakdown.meterlineDiscount * 100);
+    expect(totalAttributionCents).toBe(Math.round(portfolio.monthlySavings * 100));
   });
 
   it("reconciles baseline, optimization levers, Meterline discount, and final optimized cost", () => {

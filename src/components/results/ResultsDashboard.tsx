@@ -13,9 +13,21 @@ import {
 
 export interface ResultsDashboardProps {
   result: PortfolioOptimizationResult;
+  reportPublicId?: string | null;
+  onRequestConsultation?: () => void;
 }
 
-export function ResultsDashboard({ result }: ResultsDashboardProps) {
+export function ResultsDashboard({
+  result,
+  reportPublicId = null,
+  onRequestConsultation,
+}: ResultsDashboardProps) {
+  const defaultProviders = Array.from(
+    new Set(result.workloads.map((w) => w.workload.provider))
+  );
+  const defaultModels = Array.from(
+    new Set(result.workloads.map((w) => w.workload.model))
+  );
   return (
     <section
       aria-labelledby="results-dashboard-heading"
@@ -57,6 +69,10 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
           <BusinessCTA
             monthlySavings={result.monthlySavings}
             monthlySavingsBeforeMeterline={result.monthlySavingsBeforeMeterline}
+            reportPublicId={reportPublicId}
+            defaultProviders={defaultProviders}
+            defaultModels={defaultModels}
+            onRequestConsultation={onRequestConsultation}
           />
           <AssumptionsPanel
             assumptions={result.assumptions}

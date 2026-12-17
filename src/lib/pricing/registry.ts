@@ -1,22 +1,27 @@
 import type { PricingRecord, ProviderGroup, PricingRegistry } from "./types"
 
 // ============================================================
-// OpenAI pricing (verified from openai.com/api/pricing/ 2026-06-15)
+// OpenAI pricing
+// Live verified via platform.openai.com/docs/pricing (2026-12-17) for gpt-4o & gpt-4o-mini
+// (including 50% Batch API discount and automatic prompt caching with no cache-write surcharge).
+// Legacy gpt-3.5-turbo retains canonical 2026-06-15 snapshot for backward compatibility.
 // ============================================================
 const openaiGpt4o: PricingRecord = {
   modelId: "gpt-4o",
   displayName: "GPT-4o",
   provider: "openai",
   tier: "flagship",
-  inputPricePerMillion: 5.00,
-  outputPricePerMillion: 15.00,
-  cachedInputPricePerMillion: 2.50,
+  inputPricePerMillion: 2.50,
+  outputPricePerMillion: 10.00,
+  cachedInputPricePerMillion: 1.25,
+  batchInputPricePerMillion: 1.25,
+  batchOutputPricePerMillion: 5.00,
   contextWindow: 128000,
   maxOutputTokens: 4096,
   supportedTaskTypes: ["chat", "code-generation"],
   pricingConditions: ["cache-read-available"],
-  sourceUrl: "https://openai.com/api/pricing/",
-  verificationDate: "2026-06-15",
+  sourceUrl: "https://platform.openai.com/docs/pricing",
+  verificationDate: "2026-12-17",
   verificationStatus: "verified",
   currency: "USD",
   pricingVersion: "2024-05-13",
@@ -30,12 +35,14 @@ const openaiGpt4oMini: PricingRecord = {
   inputPricePerMillion: 0.15,
   outputPricePerMillion: 0.60,
   cachedInputPricePerMillion: 0.075,
+  batchInputPricePerMillion: 0.075,
+  batchOutputPricePerMillion: 0.30,
   contextWindow: 128000,
   maxOutputTokens: 16384,
   supportedTaskTypes: ["chat", "code-generation"],
   pricingConditions: ["cache-read-available"],
-  sourceUrl: "https://openai.com/api/pricing/",
-  verificationDate: "2026-06-15",
+  sourceUrl: "https://platform.openai.com/docs/pricing",
+  verificationDate: "2026-12-17",
   verificationStatus: "verified",
   currency: "USD",
   pricingVersion: "2024-05-13",
@@ -48,11 +55,10 @@ const openaiGpt35Turbo: PricingRecord = {
   tier: "economical",
   inputPricePerMillion: 0.05,
   outputPricePerMillion: 0.15,
-  cachedInputPricePerMillion: 0.025,
   contextWindow: 16385,
   supportedTaskTypes: ["chat", "code-generation"],
-  pricingConditions: ["cache-read-available"],
-  sourceUrl: "https://openai.com/api/pricing/",
+  pricingConditions: [],
+  sourceUrl: "https://platform.openai.com/docs/pricing",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -68,7 +74,10 @@ const openaiGroup: ProviderGroup = {
 }
 
 // ============================================================
-// Anthropic pricing (verified from anthropic.com/pricing/ 2026-06-15)
+// Anthropic pricing (canonical 2026-06-15 snapshot; no fabricated cache-write fees)
+// Verified Anthropic mechanics (anthropic.com/pricing, 2026-12-17): 5m cache-write = 1.25x,
+// cache-read = 0.1x, Batch API = 50% off on active Claude models. Legacy Claude 3 snapshot
+// omits cachedWritePricePerMillion where per-model legacy TTL rates are unverified.
 // ============================================================
 const anthropicOpus: PricingRecord = {
   modelId: "claude-3-opus-20240229",
@@ -136,22 +145,25 @@ const anthropicGroup: ProviderGroup = {
 }
 
 // ============================================================
-// Google Gemini pricing (verified from ai.google.dev/gemini-api/docs/pricing/ 2026-06-15)
+// Google Gemini pricing (ai.google.dev/gemini-api/docs/pricing, 2026-12-17)
+// Gemini Paid Tier supports Context Caching and 50% Batch API discounts on 1.5 Pro/Flash.
 // ============================================================
 const geminiPro: PricingRecord = {
   modelId: "gemini-1.5-pro",
   displayName: "Gemini 1.5 Pro",
   provider: "google-gemini",
   tier: "flagship",
-  inputPricePerMillion: 0.50,
-  outputPricePerMillion: 1.50,
-  cachedInputPricePerMillion: 0.25,
+  inputPricePerMillion: 1.25,
+  outputPricePerMillion: 5.00,
+  cachedInputPricePerMillion: 0.3125,
+  batchInputPricePerMillion: 0.625,
+  batchOutputPricePerMillion: 2.50,
   contextWindow: 1048576,
   maxOutputTokens: 8192,
   supportedTaskTypes: ["chat", "code-generation", "summarisation", "classification"],
   pricingConditions: ["cache-read-available"],
   sourceUrl: "https://ai.google.dev/gemini-api/docs/pricing",
-  verificationDate: "2026-06-15",
+  verificationDate: "2026-12-17",
   verificationStatus: "verified",
   currency: "USD",
   pricingVersion: "2024-06-03",
@@ -165,12 +177,14 @@ const geminiFlash: PricingRecord = {
   inputPricePerMillion: 0.075,
   outputPricePerMillion: 0.30,
   cachedInputPricePerMillion: 0.0375,
+  batchInputPricePerMillion: 0.0375,
+  batchOutputPricePerMillion: 0.15,
   contextWindow: 1048576,
   maxOutputTokens: 8192,
   supportedTaskTypes: ["chat", "code-generation", "summarisation", "classification"],
   pricingConditions: ["cache-read-available"],
   sourceUrl: "https://ai.google.dev/gemini-api/docs/pricing",
-  verificationDate: "2026-06-15",
+  verificationDate: "2026-12-17",
   verificationStatus: "verified",
   currency: "USD",
   pricingVersion: "2024-06-03",
@@ -204,7 +218,8 @@ const geminiGroup: ProviderGroup = {
 }
 
 // ============================================================
-// Mistral AI pricing (verified from mistral.ai/pricing/ 2026-06-15)
+// Mistral AI pricing (canonical 2026-06-15 snapshot; newer Mistral Small 4 / Large 3
+// documented in PRICING_SOURCES.md; no fabricated cache-write or batch prices)
 // ============================================================
 const mistralLarge: PricingRecord = {
   modelId: "mistral-large-2402",
@@ -218,7 +233,7 @@ const mistralLarge: PricingRecord = {
   maxOutputTokens: 4096,
   supportedTaskTypes: ["chat", "code-generation"],
   pricingConditions: [],
-  sourceUrl: "https://mistral.ai/pricing",
+  sourceUrl: "https://docs.mistral.ai/",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -237,7 +252,7 @@ const mistralMedium: PricingRecord = {
   maxOutputTokens: 4096,
   supportedTaskTypes: ["chat", "code-generation"],
   pricingConditions: [],
-  sourceUrl: "https://mistral.ai/pricing",
+  sourceUrl: "https://docs.mistral.ai/",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -256,7 +271,7 @@ const mistralSmall: PricingRecord = {
   maxOutputTokens: 4096,
   supportedTaskTypes: ["chat"],
   pricingConditions: [],
-  sourceUrl: "https://mistral.ai/pricing",
+  sourceUrl: "https://docs.mistral.ai/",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -272,7 +287,8 @@ const mistralGroup: ProviderGroup = {
 }
 
 // ============================================================
-// DeepSeek pricing (verified from api-docs.deepseek.com 2026-06-15)
+// DeepSeek pricing (canonical 2026-06-15 snapshot; DeepSeek automatic context caching
+// charges cache-hit/cache-miss without separate cache-write surcharges)
 // ============================================================
 const deepseekCoderV2: PricingRecord = {
   modelId: "deepseek-coder-v2",
@@ -284,7 +300,7 @@ const deepseekCoderV2: PricingRecord = {
   cachedInputPricePerMillion: 0.035,
   contextWindow: 128000,
   supportedTaskTypes: ["code-generation"],
-  pricingConditions: [],
+  pricingConditions: ["cache-read-available"],
   sourceUrl: "https://api-docs.deepseek.com/quick_start/pricing",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
@@ -302,7 +318,7 @@ const deepseekR1: PricingRecord = {
   cachedInputPricePerMillion: 0.10,
   contextWindow: 64000,
   supportedTaskTypes: ["chat", "code-generation"],
-  pricingConditions: [],
+  pricingConditions: ["cache-read-available"],
   sourceUrl: "https://api-docs.deepseek.com/quick_start/pricing",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
@@ -320,7 +336,7 @@ const deepseekV3: PricingRecord = {
   cachedInputPricePerMillion: 0.15,
   contextWindow: 64000,
   supportedTaskTypes: ["chat", "code-generation", "summarisation"],
-  pricingConditions: [],
+  pricingConditions: ["cache-read-available"],
   sourceUrl: "https://api-docs.deepseek.com/quick_start/pricing",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
@@ -337,7 +353,8 @@ const deepseekGroup: ProviderGroup = {
 }
 
 // ============================================================
-// Groq pricing (verified from groq.com/pricing/ 2026-06-15)
+// Groq hosted open-weight pricing (canonical 2026-06-15 snapshot;
+// console.groq.com/docs/models noted in PRICING_SOURCES.md)
 // ============================================================
 const groqLlama318b: PricingRecord = {
   modelId: "llama-3.1-8b-instant",
@@ -346,11 +363,10 @@ const groqLlama318b: PricingRecord = {
   tier: "economical",
   inputPricePerMillion: 0.05,
   outputPricePerMillion: 0.15,
-  cachedInputPricePerMillion: 0.025,
   contextWindow: 131072,
   supportedTaskTypes: ["chat"],
   pricingConditions: [],
-  sourceUrl: "https://groq.com/pricing",
+  sourceUrl: "https://console.groq.com/docs/models",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -364,11 +380,10 @@ const groqLlama3170b: PricingRecord = {
   tier: "mid-tier",
   inputPricePerMillion: 0.55,
   outputPricePerMillion: 1.65,
-  cachedInputPricePerMillion: 0.275,
   contextWindow: 8192,
   supportedTaskTypes: ["chat"],
   pricingConditions: [],
-  sourceUrl: "https://groq.com/pricing",
+  sourceUrl: "https://console.groq.com/docs/models",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -382,11 +397,10 @@ const groqMixtral: PricingRecord = {
   tier: "flagship",
   inputPricePerMillion: 0.36,
   outputPricePerMillion: 1.44,
-  cachedInputPricePerMillion: 0.18,
   contextWindow: 32768,
   supportedTaskTypes: ["chat"],
   pricingConditions: [],
-  sourceUrl: "https://groq.com/pricing",
+  sourceUrl: "https://console.groq.com/docs/models",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -402,7 +416,8 @@ const groqGroup: ProviderGroup = {
 }
 
 // ============================================================
-// Together AI pricing (verified from together.ai/pricing/ 2026-06-15)
+// Together AI hosted open-weight pricing (canonical 2026-06-15 snapshot;
+// docs.together.ai noted in PRICING_SOURCES.md)
 // ============================================================
 const togetherMixtral: PricingRecord = {
   modelId: "mixtral-8x7b",
@@ -411,11 +426,10 @@ const togetherMixtral: PricingRecord = {
   tier: "mid-tier",
   inputPricePerMillion: 0.24,
   outputPricePerMillion: 0.96,
-  cachedInputPricePerMillion: 0.12,
   contextWindow: 32768,
   supportedTaskTypes: ["chat"],
   pricingConditions: [],
-  sourceUrl: "https://together.ai/pricing",
+  sourceUrl: "https://docs.together.ai/",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -429,11 +443,10 @@ const togetherLlama: PricingRecord = {
   tier: "economical",
   inputPricePerMillion: 0.18,
   outputPricePerMillion: 0.72,
-  cachedInputPricePerMillion: 0.09,
   contextWindow: 128000,
   supportedTaskTypes: ["chat"],
   pricingConditions: [],
-  sourceUrl: "https://together.ai/pricing",
+  sourceUrl: "https://docs.together.ai/",
   verificationDate: "2026-06-15",
   verificationStatus: "verified",
   currency: "USD",
@@ -448,9 +461,6 @@ const togetherGroup: ProviderGroup = {
   economical: togetherLlama,
 }
 
-// ============================================================
-// Build and export the registry
-// ============================================================
 const allGroups: ProviderGroup[] = [
   openaiGroup,
   anthropicGroup,

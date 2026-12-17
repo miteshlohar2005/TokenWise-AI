@@ -178,16 +178,57 @@ This document outlines the phased roadmap for the TokenWise AI project, a compre
 - Rate limiting (IP-based, conservative bounds)
 - Hard daily LLM spend cap of $5/day (atomic budget reservation)
 
-## Phase 4 — Dashboard and Backend
-- December 19, 2026
-- Results dashboard with cost breakdown charts (Recharts)
-- Model comparison view
-- Savings charts and reports
-- Database integration (Supabase PostgreSQL)
-- Lead capture form with abuse protection
-- Transactional email (Resend)
-- Public report URLs (shareable without exposing email/company)
-- Dynamic Open Graph image and Twitter/X metadata
+## Phase 4.1 — Supabase Database Foundation ✅
+- December 17, 2026
+- Server-only Supabase client with `server-only` package isolation
+- Four ordered SQL migrations: `optimization_reports`, `leads`, `price_alert_subscriptions`, `email_deliveries`
+- Strict default-deny RLS: `service_role` only access; `PUBLIC, anon, authenticated` revoked
+- Database integrity: immutability trigger, exact monetary CHECK constraints, email normalization, concurrent-safe unique indexes
+- Zod-validated schemas & server-only repositories with `DuplicateRecordError`, `ImmutableRecordError`, `DatabaseOperationError`
+- Live connectivity & schema verification: 9 integration tests passing against remote Supabase project
+- All 4 tables verified: exists, RLS enabled, service_role only
+
+## Phase 4.2 — Report Generation & Persistence ✅
+- December 17, 2026
+- **Pricing Registry Audit**: Audited against official provider sources; documented gaps in PRICING_SOURCES.md
+- **Server-Side Report Generation Service** (`src/lib/reports/report-generation.ts`):
+  - Validates all 9 workload fields, provider/model combinations, workload count (max 20), request size (100KB), numeric bounds
+  - Server-side financial recalculation via deterministic cost engine (never trusts client-submitted totals)
+  - Generates immutable pricing snapshots with registry version, model prices, caching/batch pricing, assumptions, meterline discount, verification dates, official sources, engine version
+  - Deterministic canonical serialization with stable snapshot identifier
+- **Pricing Snapshot Versioning**: Stable hash from canonical JSON; preserves previous reports on registry updates
+- **POST `/api/reports` Endpoint** (`src/app/api/reports/route.ts`):
+  - Strict Zod validation, Content-Type check, 100KB limit
+  - Upstash Redis IP-based rate limiting (10 req/min)
+  - Safe duplicate handling via unique `public_id` (409 Conflict)
+  - Concurrent request protection via database-level uniqueness
+  - Fail-closed on Redis unavailable (503); sanitized error responses
+  - Returns: publicId, financial summary, creation timestamp
+- **Save Report UI** (`src/components/optimizer/CalculateSavingsPanel.tsx`):
+  - Professional Save Report button after successful calculation
+  - Clear explanation of stored data; no credentials/personal data
+  - Loading state, success confirmation with public ID/timestamp
+  - Safe error messages with retry; duplicate prevention
+  - No login required for calculation or saving
+- **Report State Management**:
+  - Workload changes invalidate calculation (signature-based)
+  - Changed workloads → new report (cannot overwrite saved)
+  - Failed saves preserve local results; refresh preserves drafts
+  - Server results authoritative; saved state separate from unsaved
+- **Public/Private Data Separation**:
+  - Enhanced `getPublicReportByPublicId` with explicit nested JSONB allowlists
+  - New `publicWorkloadSchema`, `publicOptimizationResultSchema`
+  - Never exposes: internal DB IDs, emails, company names, leads, subscriptions, unsubscribe tokens, AI descriptions, IPs, credentials
+  - Reusable safe schemas for Phase 4.4 public report page
+- **Financial Correctness**:
+  - Verified baseline/optimized costs, monthly/annual savings, savings percentage
+  - Incremental attribution (model substitution, prompt caching, batch, meterline)
+  - No double-counting (sequential application)
+  - Cent-level reconciliation via largest-remainder allocation
+  - Zero-cost edge cases, multiple workloads, DB numeric limits, snapshot consistency
+  - Addressed savings percentage reconciliation gap
+- **Automated Testing**: 177 tests across 23 test files (16 new report generation + 18 new API route tests)
+- **All verification commands pass**: lint, typecheck, test, build ✓
 
 ## Phase 5 — Production Readiness
 - December 20, 2026
@@ -258,38 +299,19 @@ This document outlines the phased roadmap for the TokenWise AI project, a compre
 | Day 5 | 2026-12-20 | Production readiness, accessibility, Lighthouse |
 | Day 6 | 2026-12-21 | Final submission, documentation, demo |
 
-## Current Completed Work (as of Phase 1.2)
-- ✅ Project initialization: Next.js App Router, TypeScript strict, Tailwind CSS
-- ✅ Landing page at / with hero, features, CTA
-- ✅ Multi-workload form at /optimizer with all 9 required fields
-- ✅ Zod schema-driven validation (single source of truth)
-- ✅ localStorage persistence with versioned draft format
-- ✅ 23 Vitest test cases covering form validation, workload management, persistence, and edge cases
-- ✅ GitHub Actions CI workflow (.github/workflows/ci.yml)
-- ✅ .env.example at repository root with placeholder names
-- ✅ TypeScript strict mode configured (path aliases, jsxImportSource)
-- ✅ ESLint configured (.eslintrc.js)
-- ✅ shadcn/ui-compatible design system
-- ✅ Lucide React icons throughout
-- ✅ Responsive layouts at mobile (375px), tablet (768px), laptop (1024px), desktop (1440px)
-- ✅ All documentation skeletons created or preserved
-- ✅ Pricing registry foundation with model categories and evidence-backed defaults
+## Phase 4 Completion Status (Phases 4.1–4.8) ✅
 
-## Remaining for Full Assignment Completion
-- BUILD_LOG.md (Day 1 entry format)
-- RETRO.md (5 required answers)
-- PRICING_SOURCES.md (provider pricing evidence)
-- MODEL_TIERS.md (model category definitions)
-- PROMPTS.md (interview questionnaire)
-- GTM.md (go-to-market outline)
-- UNIT_ECONOMICS.md (unit economics outline)
-- CUSTOMER_CONVERSATIONS.md (three conversations)
-- LANDING_COPY.md (headline, subheadline, CTA, social proof, 5 FAQs)
-- METRICS.md (metrics outline)
-- Three real customer conversations
-- Lighthouse performance audit (≥85)
-- Accessibility audit (WCAG AA, ≥90)
-- Live Vercel deployment
-- Demo video
-- Minimum 5 distinct Git commit days
-- 6 genuine daily build-log entries
+Implemented across the codebase and locally verified via automated test suites:
+- **Phase 4.1 Supabase Foundation**: `server-only` isolation, default-deny RLS migrations `001`–`004` (applied remotely) plus `005`–`006` (ready for SQL Editor execution).
+- **Phase 4.2 Session-Scoped Idempotent Reports**: Signed HttpOnly `tokenwise_sid` session cookies (`src/lib/security/session.ts`), recursive canonical SHA-256 workload and pricing fingerprints, session-scoped deduplication (`409` on mismatch), and atomic repository persistence (`POST /api/reports`).
+- **Phase 4.3 Lead Capture & Transactional Email**: `LeadCaptureForm` + hardened `POST /api/leads` (owner session check, fail-closed Redis, IP/recipient/report rate limits, DB uniqueness, atomic `email_deliveries` reservation, Resend HTML/plain-text templates with HTML escaping and `includePublicLink` gating).
+- **Phase 4.4 Public Reports**: Explicit owner-consented publication (`POST /api/reports/[publicId]/publish`), allowlisted `GET /api/reports/[publicId]`, immutable `/reports/[publicId]` page, `404` on unpublished or invalid IDs.
+- **Phase 4.5 Real PDF Download**: Server-side multi-page binary PDF generation via `pdf-lib` (`GET /api/reports/[publicId]/pdf`) with owner authorization for private reports and public access for published reports.
+- **Phase 4.6 Dynamic Open Graph & Social Sharing**: `1200x630` dynamic PNG via `opengraph-image.tsx` (`ImageResponse`), `generateMetadata` with `NEXT_PUBLIC_APP_URL`, and `ShareReportActions` (Copy Link + clipboard fallback, LinkedIn, X, Native Web Share API, Download PDF).
+- **Phase 4.7 Business CTA & Price Alerts**: Exact CTA thresholds (`> $1,000` Meterline CTA, `< $50` modest savings + `PriceAlertForm`, `$50–$1,000` inclusive recommendations), `POST /api/price-alerts` with explicit consent and SHA-256 unsubscribe tokens, non-mutating `GET` + confirmation `POST /api/price-alerts/unsubscribe`, and `/unsubscribe` UI.
+- **Phase 4.8 Production Engine & Registry Alignment**: Verified pricing updates (`gpt-4o`, `gpt-4o-mini`, `gemini-1.5-pro`, `gemini-1.5-flash`), 80/20 intelligent routing integrated in `optimizer.ts` (`breakdown.intelligentRouting`), non-overlapping batch & caching, and cent-exact attribution reconciliation.
+
+## Remaining External / Manual Steps (Post-Code)
+- Execute `supabase/migrations/20240101_005_add_report_idempotency.sql` and `20240101_006_subscription_delete_safety.sql` in Supabase SQL Editor.
+- Configure verified `RESEND_FROM_EMAIL` sender domain and `SESSION_SECRET` / `NEXT_PUBLIC_APP_URL` for production email links and session cookies.
+- Deploy to Vercel and capture live Lighthouse mobile scores and real customer conversations (Phase 5).

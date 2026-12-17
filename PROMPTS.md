@@ -27,4 +27,5 @@ This document records the production AI extraction prompt contract in `src/lib/a
 
 - Treat natural-language AI output strictly as an editable draft that requires user confirmation before entering the workload portfolio.
 - Keep all cost modeling and optimization recommendations strictly inside the deterministic TypeScript engine (`src/lib/cost-engine/optimizer.ts`).
+- Report saving, transactional email templates, public report projections, PDF summaries, and price alerts consume only server-validated inputs and canonical registry rates — never raw LLM prompt text or client-submitted savings totals.
 - Never fabricate customer interviews, official pricing numbers, benchmark scores, or development hours.

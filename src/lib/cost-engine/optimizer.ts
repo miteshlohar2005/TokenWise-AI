@@ -72,11 +72,21 @@ export interface ModelRecommendationItem {
   verificationDate: string;
 }
 
+export interface WorkloadRoutingPlan {
+  applied: boolean;
+  routedSharePct: number;
+  retainedSharePct: number;
+  routedModelId: string | null;
+  retainedModelId: string;
+  reason: string;
+}
+
 export interface WorkloadOptimizationResult {
   workloadIndex: number;
   workload: CostFormSchema;
   currentPricing: PricingRecord;
   optimizedPricing: PricingRecord;
+  routing: WorkloadRoutingPlan;
   monthlyInputTokens: number;
   monthlyOutputTokens: number;
   baselineMonthlyCostRaw: number;
@@ -95,12 +105,14 @@ export interface WorkloadOptimizationResult {
   savingsPercentage: number;
   breakdownRaw: {
     modelSubstitution: number;
+    intelligentRouting: number;
     promptCaching: number;
     batchProcessing: number;
     meterlineDiscount: number;
   };
   breakdown: {
     modelSubstitution: number;
+    intelligentRouting: number;
     promptCaching: number;
     batchProcessing: number;
     meterlineDiscount: number;
@@ -135,6 +147,7 @@ export interface PortfolioOptimizationResult {
   savingsPercentage: number;
   breakdown: {
     modelSubstitution: number;
+    intelligentRouting: number;
     promptCaching: number;
     batchProcessing: number;
     meterlineDiscount: number;
@@ -234,6 +247,7 @@ export function allocateCentsExactly(
 function reconcileMonthlySummary(input: {
   baselineRaw: number;
   modelSubRaw: number;
+  routingRaw: number;
   cachingRaw: number;
   batchRaw: number;
   beforeMeterlineRaw: number;
@@ -247,8 +261,8 @@ function reconcileMonthlySummary(input: {
   const meterlineDiscountCents = Math.max(0, beforeMeterlineCents - optimizedCents);
   const totalSavingsCents = Math.max(0, baselineCents - optimizedCents);
 
-  const [modelSubCents, cachingCents, batchCents] = allocateCentsExactly(
-    [input.modelSubRaw, input.cachingRaw, input.batchRaw],
+  const [modelSubCents, routingCents, cachingCents, batchCents] = allocateCentsExactly(
+    [input.modelSubRaw, input.routingRaw, input.cachingRaw, input.batchRaw],
     savingsBeforeMeterlineCents
   );
 
@@ -261,6 +275,7 @@ function reconcileMonthlySummary(input: {
     monthlySavings: centsToDollars(totalSavingsCents),
     breakdown: {
       modelSubstitution: centsToDollars(modelSubCents),
+      intelligentRouting: centsToDollars(routingCents),
       promptCaching: centsToDollars(cachingCents),
       batchProcessing: centsToDollars(batchCents),
       meterlineDiscount: centsToDollars(meterlineDiscountCents),
@@ -616,9 +631,30 @@ export function optimizeWorkload(
 
   const alternativeModels = findAlternativeModels(workload, currentPricing);
 
-  // Step 1: Quality-constrained model substitution
+  // Step 1: Quality-constrained model substitution OR 80/20 intelligent routing
+  const ROUTABLE_COMPLEX_TASKS = new Set<CostFormSchema["taskType"]>([
+    "code-generation",
+    "rag",
+    "agentic",
+  ]);
+  const shouldUseIntelligentRouting =
+    ROUTABLE_COMPLEX_TASKS.has(workload.taskType) &&
+    workload.qualityRequirement === "good-enough";
+
   let optimizedPricing = currentPricing;
   let modelSubstitutionSavingsRaw = 0;
+  let intelligentRoutingSavingsRaw = 0;
+  let routing: WorkloadRoutingPlan = {
+    applied: false,
+    routedSharePct: 0,
+    retainedSharePct: 100,
+    routedModelId: null,
+    retainedModelId: currentPricing.modelId,
+    reason:
+      workload.qualityRequirement === "frontier"
+        ? "Intelligent routing skipped: frontier quality requires 100% flagship execution."
+        : "Full model substitution or current baseline applied based on task complexity.",
+  };
 
   if (alternativeModels.length > 0) {
     const topAlternative = pricingRegistry.getModel(alternativeModels[0].modelId);
@@ -631,10 +667,37 @@ export function optimizeWorkload(
       });
       if (substitutedCostRaw < baselineMonthlyCostRaw) {
         optimizedPricing = topAlternative;
-        modelSubstitutionSavingsRaw = baselineMonthlyCostRaw - substitutedCostRaw;
-        recommendations.push(
-          `Switch from ${currentPricing.displayName} to ${topAlternative.displayName} (${topAlternative.tier}) for compatible ${workload.taskType} workloads.`
-        );
+        if (shouldUseIntelligentRouting) {
+          const routedFraction = 0.8;
+          const retainedFraction = 0.2;
+          intelligentRoutingSavingsRaw =
+            (baselineMonthlyCostRaw - substitutedCostRaw) * routedFraction;
+          routing = {
+            applied: true,
+            routedSharePct: 80,
+            retainedSharePct: 20,
+            routedModelId: topAlternative.modelId,
+            retainedModelId: currentPricing.modelId,
+            reason: `Route 80% of ${workload.taskType} traffic to ${topAlternative.displayName} while retaining 20% complex/edge queries on ${currentPricing.displayName} to preserve good-enough accuracy.`,
+          };
+          recommendations.push(
+            `Apply 80/20 intelligent routing: route 80% of ${workload.taskType} requests to ${topAlternative.displayName} (${topAlternative.tier}) and retain 20% complex queries on ${currentPricing.displayName}.`
+          );
+          void retainedFraction;
+        } else {
+          modelSubstitutionSavingsRaw = baselineMonthlyCostRaw - substitutedCostRaw;
+          routing = {
+            applied: false,
+            routedSharePct: 100,
+            retainedSharePct: 0,
+            routedModelId: topAlternative.modelId,
+            retainedModelId: currentPricing.modelId,
+            reason: `Full substitution to ${topAlternative.displayName} satisfies ${workload.taskType} (${workload.qualityRequirement}) without split routing.`,
+          };
+          recommendations.push(
+            `Switch from ${currentPricing.displayName} to ${topAlternative.displayName} (${topAlternative.tier}) for compatible ${workload.taskType} workloads.`
+          );
+        }
       }
     }
   } else if (workload.qualityRequirement === "frontier") {
@@ -647,51 +710,90 @@ export function optimizeWorkload(
     );
   }
 
-  // Step 2: Non-overlapping Batch & Prompt Caching on optimizedPricing
-  const batchResult = calculateBatchCost({
-    monthlyInputTokens,
-    monthlyOutputTokens,
+  // Step 2: Non-overlapping Batch & Prompt Caching on weighted routed segments (or single model)
+  const routedFraction = routing.applied ? routing.routedSharePct / 100 : 1;
+  const retainedFraction = routing.applied ? routing.retainedSharePct / 100 : 0;
+
+  const routedBatch = calculateBatchCost({
+    monthlyInputTokens: monthlyInputTokens * routedFraction,
+    monthlyOutputTokens: monthlyOutputTokens * routedFraction,
     batchEligibleRequests: workload.batchEligibleRequests,
     pricing: optimizedPricing,
   });
+  const retainedBatch =
+    retainedFraction > 0
+      ? calculateBatchCost({
+          monthlyInputTokens: monthlyInputTokens * retainedFraction,
+          monthlyOutputTokens: monthlyOutputTokens * retainedFraction,
+          batchEligibleRequests: workload.batchEligibleRequests,
+          pricing: currentPricing,
+        })
+      : null;
 
-  if (batchResult.applied) {
+  const batchApplied = routedBatch.applied || Boolean(retainedBatch?.applied);
+  const batchProcessingSavingsRaw =
+    routedBatch.savingsRaw + (retainedBatch?.savingsRaw ?? 0);
+
+  if (batchApplied) {
+    const partialSplitNote =
+      routing.applied && (!routedBatch.applied || !retainedBatch?.applied)
+        ? " (applied only to segments with verified batch pricing)"
+        : "";
     recommendations.push(
-      `Route ${workload.batchEligibleRequests}% of requests through batch processing.`
+      `Route ${workload.batchEligibleRequests}% of requests through batch processing${partialSplitNote}.`
     );
-  } else if (batchResult.skippedReason) {
-    skippedReasons.push(batchResult.skippedReason);
+  } else if (routedBatch.skippedReason) {
+    skippedReasons.push(routedBatch.skippedReason);
   }
 
   // Prevent double-counting: prompt caching applies only to the non-batch fraction
-  // when batch optimization actually applies.
-  const nonBatchFraction = batchResult.applied
+  // per segment when batch optimization applies to that segment.
+  const routedNonBatchFraction = routedBatch.applied
+    ? Math.max(0, 1 - workload.batchEligibleRequests / 100)
+    : 1;
+  const retainedNonBatchFraction = retainedBatch?.applied
     ? Math.max(0, 1 - workload.batchEligibleRequests / 100)
     : 1;
 
-  const cachingResult = calculatePromptCachingCost({
-    monthlyRequests: workload.monthlyRequests,
+  const routedCaching = calculatePromptCachingCost({
+    monthlyRequests: workload.monthlyRequests * routedFraction,
     averageInputTokens: workload.averageInputTokens,
     repeatedInputPrefix: workload.repeatedInputPrefix,
     pricing: optimizedPricing,
-    requestFraction: nonBatchFraction,
+    requestFraction: routedNonBatchFraction,
   });
+  const retainedCaching =
+    retainedFraction > 0
+      ? calculatePromptCachingCost({
+          monthlyRequests: workload.monthlyRequests * retainedFraction,
+          averageInputTokens: workload.averageInputTokens,
+          repeatedInputPrefix: workload.repeatedInputPrefix,
+          pricing: currentPricing,
+          requestFraction: retainedNonBatchFraction,
+        })
+      : null;
 
-  if (cachingResult.applied) {
+  const cachingApplied = routedCaching.applied || Boolean(retainedCaching?.applied);
+  const promptCachingSavingsRaw =
+    routedCaching.savingsRaw + (retainedCaching?.savingsRaw ?? 0);
+
+  if (cachingApplied) {
+    const prefixTokens =
+      routedCaching.applied
+        ? routedCaching.prefixTokensPerRequest
+        : (retainedCaching?.prefixTokensPerRequest ?? 0);
     recommendations.push(
-      `Enable prompt caching on ${workload.repeatedInputPrefix}% repeated prefix (${cachingResult.prefixTokensPerRequest.toLocaleString()} tokens/req at 50% assumed hit rate).`
+      `Enable prompt caching on ${workload.repeatedInputPrefix}% repeated prefix (${prefixTokens.toLocaleString()} tokens/req at 50% assumed hit rate).`
     );
-  } else if (cachingResult.skippedReason) {
-    skippedReasons.push(cachingResult.skippedReason);
+  } else if (routedCaching.skippedReason) {
+    skippedReasons.push(routedCaching.skippedReason);
   }
-
-  const promptCachingSavingsRaw = cachingResult.savingsRaw;
-  const batchProcessingSavingsRaw = batchResult.savingsRaw;
 
   const optimizedMonthlyCostBeforeMeterlineRaw = Math.max(
     0,
     baselineMonthlyCostRaw -
       modelSubstitutionSavingsRaw -
+      intelligentRoutingSavingsRaw -
       promptCachingSavingsRaw -
       batchProcessingSavingsRaw
   );
@@ -709,6 +811,7 @@ export function optimizeWorkload(
   const reconciled = reconcileMonthlySummary({
     baselineRaw: baselineMonthlyCostRaw,
     modelSubRaw: modelSubstitutionSavingsRaw,
+    routingRaw: intelligentRoutingSavingsRaw,
     cachingRaw: promptCachingSavingsRaw,
     batchRaw: batchProcessingSavingsRaw,
     beforeMeterlineRaw: optimizedMonthlyCostBeforeMeterlineRaw,
@@ -726,6 +829,7 @@ export function optimizeWorkload(
     workload,
     currentPricing,
     optimizedPricing,
+    routing,
     monthlyInputTokens,
     monthlyOutputTokens,
     baselineMonthlyCostRaw,
@@ -744,6 +848,7 @@ export function optimizeWorkload(
     savingsPercentage: roundToCents(savingsPercentageRaw),
     breakdownRaw: {
       modelSubstitution: modelSubstitutionSavingsRaw,
+      intelligentRouting: intelligentRoutingSavingsRaw,
       promptCaching: promptCachingSavingsRaw,
       batchProcessing: batchProcessingSavingsRaw,
       meterlineDiscount: meterlineDiscountMonthlyRaw,
@@ -770,6 +875,7 @@ export function optimizePortfolio(
   let totalOutputTokens = 0;
   let baselineRaw = 0;
   let modelSubRaw = 0;
+  let routingRaw = 0;
   let cachingRaw = 0;
   let batchRaw = 0;
   let beforeMeterlineRaw = 0;
@@ -784,6 +890,7 @@ export function optimizePortfolio(
     totalOutputTokens += res.monthlyOutputTokens;
     baselineRaw += res.baselineMonthlyCostRaw;
     modelSubRaw += res.breakdownRaw.modelSubstitution;
+    routingRaw += res.breakdownRaw.intelligentRouting;
     cachingRaw += res.breakdownRaw.promptCaching;
     batchRaw += res.breakdownRaw.batchProcessing;
     beforeMeterlineRaw += res.optimizedMonthlyCostBeforeMeterlineRaw;
@@ -819,6 +926,7 @@ export function optimizePortfolio(
   const reconciled = reconcileMonthlySummary({
     baselineRaw,
     modelSubRaw,
+    routingRaw,
     cachingRaw,
     batchRaw,
     beforeMeterlineRaw,
@@ -827,9 +935,10 @@ export function optimizePortfolio(
 
   const assumptions = [
     "Intermediate calculations preserve full floating-point precision; displayed monthly savings use largest-remainder cent reconciliation so attribution rows equal total savings.",
+    "Intelligent routing applies an 80/20 split to complex tasks (code generation, RAG, agentic) at good-enough quality: 80% routed to the top cheaper alternative, 20% retained on the baseline model.",
     "Prompt caching requires >= 1,024 prefix tokens/request, verified cache-read support, and known cache-write pricing when required; hit rate defaults to 50%.",
     "Batch optimization applies only when verified batch input and output pricing exist in the registry.",
-    "Optimization levers apply sequentially without double-counting: model substitution first, then non-overlapping batch and prompt caching.",
+    "Optimization levers apply sequentially without double-counting: model substitution or 80/20 routing first, then non-overlapping batch and prompt caching.",
     "Meterline 20% committed-capacity discount is modeled separately from verified provider rates.",
   ];
 

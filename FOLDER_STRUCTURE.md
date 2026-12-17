@@ -2,127 +2,97 @@
 
 ## 1. Root Directory
 
-```
-TokenWise-AI/
-├── .github/                    # GitHub Actions and automation
-│   └── workflows/
-│       └── ci.yml              # CI/CD pipeline configuration
-├── .gitignore                  # Git-ignored paths
-├── .env.example                # Environment variable templates (no values)
-├── README.md                   # Project overview and setup guide
-├── PHASES.md                   # Phase roadmap and progress tracking
-├── PRD.md                      # Product requirements document
-├── ARCHITECTURE.md             # System architecture document
-├── RULES.md                    # Development rules and policies
-├── DESIGN.md                   # UI/UX design guide
-└── FOLDER_STRUCTURE.md         # This file
+```text
+TokenWise AI/
+├── .env.example              # Environment variable template (no real credentials)
+├── .gitignore                # Excludes .env, .env.*, node_modules/, .next/, coverage/, *.tsbuildinfo
+├── eslint.config.cjs         # ESLint flat config (--max-warnings 0)
+├── next.config.js            # Next.js 16.5 configuration
+├── package.json              # Scripts & dependencies (includes server-only, @supabase/supabase-js)
+├── tsconfig.json             # TypeScript strict configuration
+├── vitest.config.mjs         # Vitest configuration
+├── ARCHITECTURE.md           # System architecture & security documentation
+├── BUILD_LOG.md              # Engineering changelog across phases
+├── DESIGN.md                 # UI/UX design tokens & guidelines
+├── FOLDER_STRUCTURE.md       # Repository layout (this file)
+├── PRICING_SOURCES.md        # Verified pricing registry evidence & audit items
+├── PROMPTS.md                # AI extraction prompt contract & guardrails
+├── README.md                 # Project overview & setup instructions
+└── TESTS.md                  # Automated test suite inventory
 ```
 
-## 2. Source Code Directory (`src/`)
+## 2. Application & Database Directory (`src/`, `supabase/`, `__tests__/`)
 
-```
-src/
-├── app/                        # Next.js 14 App Router
-│   ├── layout.tsx              # Root layout with metadata
-│   ├── page.tsx                # Landing page (homepage)
-│   ├── costs/                  # Cost tracking section
-│   │   ├── page.tsx            # Cost results view
-│   │   └── form/
-│   │       └── page.tsx        # Multi-workload input form
-│   └── api/                    # API routes (if needed post-MVP)
-│       └── costs/              # Cost calculation endpoint
-├── components/                 # React components
-│   ├── ui/                     # shadcn/ui components
-│   │   ├── button.tsx
-│   │   ├── input.tsx
-│   │   ├── select.tsx
-│   │   ├── label.tsx
-│   │   ├── checkbox.tsx
-│   │   ├── toast.tsx
-│   │   └── ...
-│   └── layout/                 # Layout-specific components
-│       ├── header.tsx
-│       ├── footer.tsx
-│       └── sidebar.tsx
-├── forms/                      # Form-related schemas and types
-│   └── cost-form.schema.ts     # Zod validation schema (single source of truth)
-├── lib/                        # Utility libraries
-│   ├── calculations.ts         # Deterministic cost calculation engine
-│   └── storage.ts              # localStorage persistence layer
-├── types/                      # TypeScript type definitions
-│   └── pricing.ts              # Typed model pricing registry
-├── styles/                     # Global styles
-│   └── globals.css             # Tailwind CSS base + custom styles
-├── __tests__/                  # Test files
+```text
+├── src/
+│   ├── app/
+│   │   ├── layout.tsx                              # Root layout
+│   │   ├── page.tsx                                # Landing page
+│   │   ├── optimizer/page.tsx                      # Canonical AI & manual optimizer workspace
+│   │   ├── reports/[publicId]/page.tsx             # Immutable public report view & metadata
+│   │   ├── reports/[publicId]/opengraph-image.tsx  # Dynamic 1200x630 OG PNG image
+│   │   ├── unsubscribe/page.tsx                    # Safe POST-confirm price alert unsubscribe
+│   │   ├── costs/form/page.tsx                     # Redirects to /optimizer
+│   │   ├── api/
+│   │   │   ├── ai/extract-workloads/route.ts       # Server-side Gemini extraction endpoint
+│   │   │   ├── leads/route.ts                      # Authenticated session lead capture & Resend delivery
+│   │   │   ├── price-alerts/route.ts               # Price alert signup endpoint
+│   │   │   ├── price-alerts/unsubscribe/route.ts   # Non-mutating GET + idempotent POST unsubscribe
+│   │   │   ├── reports/route.ts                    # Session-scoped idempotent report persistence
+│   │   │   └── reports/[publicId]/
+│   │   │       ├── route.ts                        # Allowlisted public report JSON GET
+│   │   │       ├── publish/route.ts                # Owner-only explicit report publish POST
+│   │   │       └── pdf/route.ts                    # Real pdf-lib multi-page binary PDF GET
+│   ├── components/
+│   │   ├── ui/                                     # Button, FormField, SectionHeading
+│   │   ├── layout/                                 # Navbar, Footer
+│   │   ├── landing/                                # HeroPreview, FeatureCard, ProviderList, FAQAccordion
+│   │   ├── optimizer/                              # OptimizerWorkspace, AIWorkloadIntake, WorkloadCard, CalculateSavingsPanel
+│   │   ├── alerts/                                 # PriceAlertForm, UnsubscribeClient
+│   │   ├── reports/                                # PublicReportView, ShareReportActions
+│   │   └── results/                                # ResultsDashboard, CostSummary, SavingsBreakdown, SavingsChart, WorkloadResults, ModelRecommendations, AssumptionsPanel, BusinessCTA, LeadCaptureForm
 │   ├── forms/
-│   │   └── cost-form.test.ts   # Form validation tests
-│   └── calculations/
-│       └── cost-calc.test.ts   # Cost calculation tests
-├── next.config.mjs             # Next.js configuration
-├── tailwind.config.mjs         # Tailwind CSS configuration
-├── tsconfig.json               # TypeScript strict mode configuration
-├── package.json                # Dependencies and scripts
-├── vitest.config.mjs           # Vitest testing framework configuration
+│   │   └── cost-form.schema.ts                     # Zod schema synchronized with pricingRegistry
+│   ├── lib/
+│   │   ├── ai/                                     # prompts.ts, extraction-schema.ts, gemini.ts, extract-workloads.ts, types.ts
+│   │   ├── alerts/                                 # price-alert-service.ts (SHA-256 unsubscribe tokens & snapshot diffs)
+│   │   ├── cost-engine/                            # optimizer.ts (incl. 80/20 routing), baseline.ts, types.ts, index.ts
+│   │   ├── pricing/                                # registry.ts, types.ts
+│   │   ├── reports/                                # report-generation.ts, public-report-service.ts, pdf-generator.ts
+│   │   ├── repositories/                           # Server-only repositories (reports, leads, price-alert-subscriptions, email-deliveries)
+│   │   ├── security/                               # redis.ts, rate-limit.ts, ai-budget.ts, client-ip.ts, session.ts, canonical-serializer.ts, operation-ids.ts, types.ts
+│   │   ├── email-service.ts                        # Server-only Resend transactional email service & HTML escaping
+│   │   ├── supabase-client.ts                      # Server-only Supabase SDK client (`SUPABASE_SECRET_KEY`) & connectivity checks
+│   │   ├── supabase-types.ts                       # Database types, Zod schemas, error classes, email normalization
+│   │   ├── storage.ts                              # Versioned localStorage draft persistence
+│   │   └── utils.ts                                # Formatting helpers
+│   └── styles/
+│       └── globals.css                             # Tailwind CSS v4 @theme tokens & globals
+├── supabase/
+│   └── migrations/
+│       ├── 20240101_001_create_optimization_reports.sql
+│       ├── 20240101_002_create_leads.sql
+│       ├── 20240101_003_create_price_alert_subscriptions.sql
+│       ├── 20240101_004_create_email_deliveries.sql
+│       ├── 20240101_005_add_report_idempotency.sql
+│       └── 20240101_006_subscription_delete_safety.sql
+└── __tests__/
+    ├── ai/
+    ├── alerts/                                   # Business CTA threshold & price-alert/unsubscribe tests
+    ├── api/                                      # API route handler tests (reports & leads)
+    ├── components/
+    ├── cost-engine/
+    ├── forms/
+    ├── lib/
+    │   └── reports/                              # Report generation & email service tests
+    ├── pricing/
+    ├── reports/                                  # Public reports, PDF, metadata & Open Graph tests
+    ├── security/                                 # AI budget, rate limit & session ownership tests
+    └── supabase/
 ```
 
-## 3. Key Conventions
+## 3. Repository Hygiene Rules
 
-### 3.1 Component Placement
-- **shadcn/ui components**: Always in `src/components/ui/`
-- **Layout components**: In `src/components/layout/` or `src/app/(dashboard)/`
-- **Page components**: In `src/app/` matching the App Router structure
-- **Form schemas**: In `src/forms/` (single source of truth)
-- **Utility functions**: In `src/lib/` (calculations, storage, etc.)
-- **Type definitions**: In `src/types/` where they add value beyond Zod inference
-
-### 3.2 File Naming Conventions
-- **Component files**: PascalCase, e.g., `CostForm.tsx`, `SubmitButton.tsx`
-- **Utility files**: camelCase, e.g., `cost-calculations.ts`, `local-storage.ts`
-- **Test files**: `*.test.ts` or `*.spec.ts` alongside the source
-- **Configuration files**: As named by respective tools (next.config, tailwind.config, etc.)
-
-### 3.3 Directory Hygiene
-- No arbitrary nested project directories (per assignment)
-- All project files directly inside workspace root or `src/`
-- Never commit `.env` or secret files (enforced by `.gitignore`)
-- Keep `coverage/` and `.next/` gitignored
-- Artifacts and build outputs stay out of version control
-
-### 3.4 Configuration Files Location
-- `next.config.mjs` — root level
-- `tailwind.config.mjs` — root level
-- `tsconfig.json` — root level
-- `package.json` — root level
-- `vitest.config.mjs` — root level
-
-## 4. Data Flow Structure
-
-```
-src/
-├── forms/
-│   └── cost-form.schema.ts    # Zod schema → types + validation
-├── lib/
-│   ├── calculations.ts        # Pure function: form data → cost results
-│   └── storage.ts             # localStorage read/write helpers
-└── types/
-    └── pricing.ts             # Typed pricing registry (Zod-anchored)
-```
-
-## 5. Environment Configuration
-
-```
-.env.example                    # Root level — documents required vars
-# Never committed (in .gitignore)
-# Actual values: .env (local development only)
-```
-
-## 6. Git Workflow
-
-```
-.git/                           # Git repository (already initialized)
-main                            # Primary development branch
-.github/workflows/ci.yml        # CI pipeline (lint, type-check, tests)
-```
-
-All work occurs on `main` branch with conventional commit messages.
-Pull requests reviewed before merge. No force pushes.
+- Server-only database modules (`src/lib/supabase-client.ts` and `src/lib/repositories/*.ts`) import `"server-only"` and must never be imported from `src/components/` or `"use client"` files.
+- Secret credentials (`.env.local`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_TOKEN`), build outputs (`.next/`), and coverage reports (`coverage/`) remain excluded by `.gitignore`.
+- No temporary diagnostic scripts are left in the repository.
