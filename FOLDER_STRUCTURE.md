@@ -10,15 +10,28 @@ TokenWise AI/
 ├── next.config.js            # Next.js 16.5 configuration
 ├── package.json              # Scripts & dependencies (includes server-only, @supabase/supabase-js)
 ├── tsconfig.json             # TypeScript strict configuration
-├── vitest.config.mjs         # Vitest configuration
+├── vitest.config.mjs         # Vitest 5 native tsconfigPaths configuration
+├── vitest.setup.ts           # React act environment & ResizeObserver test setup
 ├── ARCHITECTURE.md           # System architecture & security documentation
-├── BUILD_LOG.md              # Engineering changelog across phases
+├── BUILD_LOG.md              # Daily developer diary
+├── CUSTOMER_CONVERSATIONS.md # Customer interview templates & logs
 ├── DESIGN.md                 # UI/UX design tokens & guidelines
+├── DEVLOG.md                 # Chronological technical engineering log
+├── FINAL_REPORT.md           # Phase 5 production readiness & verification report
 ├── FOLDER_STRUCTURE.md       # Repository layout (this file)
-├── PRICING_SOURCES.md        # Verified pricing registry evidence & audit items
+├── GTM.md                    # Go-to-market strategy
+├── LANDING_COPY.md           # Landing copy, FAQ & mock label verification
+├── METRICS.md                # Engineering quality metrics & launch analytics targets
+├── MODEL_TIERS.md            # Active model capability bands & task suitability matrix
+├── PHASES.md                 # Phased roadmap & assignment completion tracker
+├── PRD.md                    # Product requirements document (Phase 0 baseline + updates)
+├── PRICING_SOURCES.md        # Verified pricing registry evidence & limitations
 ├── PROMPTS.md                # AI extraction prompt contract & guardrails
-├── README.md                 # Project overview & setup instructions
-└── TESTS.md                  # Automated test suite inventory
+├── README.md                 # Project overview, setup, trade-offs & deployment guide
+├── RETRO.md                  # Engineering retrospective
+├── RULES.md                  # Repository governance & engineering policies
+├── TESTS.md                  # Automated test suite inventory
+└── UNIT_ECONOMICS.md         # Financial model & SaaS unit economics
 ```
 
 ## 2. Application & Database Directory (`src/`, `supabase/`, `__tests__/`)
@@ -81,11 +94,11 @@ TokenWise AI/
     ├── alerts/                                   # Business CTA threshold & price-alert/unsubscribe tests
     ├── api/                                      # API route handler tests (reports & leads)
     ├── components/
-    ├── cost-engine/
+    ├── cost-engine/                              # Cost calculation, batch, caching, routing, downgrade & financial reconciliation suites
     ├── forms/
     ├── lib/
     │   └── reports/                              # Report generation & email service tests
-    ├── pricing/
+    ├── pricing/                                  # Registry coverage, form consistency & registry-integrity suites
     ├── reports/                                  # Public reports, PDF, metadata & Open Graph tests
     ├── security/                                 # AI budget, rate limit & session ownership tests
     └── supabase/

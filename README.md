@@ -1,104 +1,151 @@
 # TokenWise AI — LLM Cost Optimizer
 
-## Overview
+## Project Overview
 
-TokenWise AI is a developer-focused LLM Cost Optimizer web application built with Next.js App Router, TypeScript, Tailwind CSS v4, Zod, and a deterministic financial optimization engine. Users can configure AI workloads manually or describe them in natural language (`Describe with AI`), review extracted parameters with explicit `Provided`, `Inferred`, and `Missing` indicators, and compute deterministic cost savings across 19 active verified models from 7 provider groups (with 17 historical/retired models archived separately).
+TokenWise AI is a developer-focused B2B SaaS platform for modeling, analyzing, and reducing Large Language Model (LLM) API spend without requiring API keys or mandatory user login. Users can enter workloads manually or describe traffic in plain English (`Describe with AI`), review extracted parameters with explicit `Provided`, `Inferred`, and `Missing` indicators, compute deterministic savings across **19 active verified models from 7 providers** (with 17 historical/retired models archived separately), and export or share verified optimization reports.
 
-## Architecture & Tech Stack
+---
+
+## Core Features
+
+- **Landing Page (`/`)**: Responsive B2B SaaS landing page with two-column hero, illustrative dashboard preview, supported provider catalog, feature breakdown, workflow overview, privacy guarantees, accessible FAQ accordions, and mobile performance score `90` (`96` A11y / `96` Best Practices).
+- **Optimizer Workspace (`/optimizer`)**:
+  - **Manual 9-Field Editor**: Grouped across Model Configuration (`provider`, `model`), Usage Metrics (`monthlyRequests`, `averageInputTokens`, `averageOutputTokens`), Workload Requirements (`taskType`, `qualityRequirement`), and Optimization Opportunities (`repeatedInputPrefix`, `batchEligibleRequests`), synchronized dynamically with [`pricingRegistry`](./src/lib/pricing/registry.ts).
+  - **AI Workload Intake (`AIWorkloadIntake`)**: Optional natural-language extraction (`1–4,000` chars via `POST /api/ai/extract-workloads`) with editable review, field status attribution (`Provided`/`Inferred`/`Missing`), unsupported-model warnings without silent replacement, and manual fallback.
+  - **Portfolio Management**: Add, duplicate, remove, and reset confirmation flows with versioned `localStorage` draft persistence (`tokenwise-ai:workload-draft:v1`).
+- **Deterministic Cost Engine (`src/lib/cost-engine/optimizer.ts`)**:
+  - Calculates baseline and optimized costs using model substitution, `80/20` task-aware routing (`code-generation`, `rag`, `agentic`), verified prompt caching (respecting per-model `minCacheablePrefixTokens`, Anthropic 5m `cachedWritePricePerMillion`, and storage-fee exclusions), batch processing, long-context tiers (`>272k` / `>100k`), non-stackable Groq batch/cache rules, and a modeled 20% Meterline discount.
+  - Uses largest-remainder integer-cent allocation (`allocateCentsExactly`) so incremental savings rows always reconcile cleanly to total monthly savings.
+- **Reports, PDF, Sharing, Lead Capture & Price Alerts**:
+  - **Private & Explicit Public Reports**: Signed `HttpOnly` anonymous `tokenwise_sid` session cookies (`SESSION_SECRET`), recursive canonical SHA-256 fingerprints, idempotent `POST /api/reports` (`201`/`200`/`409`), owner-consented `POST /api/reports/[publicId]/publish`, allowlisted `/reports/[publicId]` pages, and `404` for unpublished IDs.
+  - **Real PDF & Social Sharing**: Multi-page binary PDF downloads (`pdf-lib` at `/api/reports/[publicId]/pdf`), dynamic `1200x630` PNG Open Graph cards (`next/og`), Copy Link with fallback, LinkedIn, X, and Native Web Share.
+  - **Lead Capture & Resend Email (`POST /api/leads`)**: Session-owned lead capture, Redis rate limits, PostgreSQL deduplication, idempotent delivery tracking (`email_deliveries`), and XSS-escaped HTML/text summaries.
+  - **Thresholds & Price Alerts**: Conditional CTAs (`>$1,000/mo` Meterline consultation, `<$50/mo` modest-savings alert form), explicit consent, and SHA-256 token non-mutating `GET` + confirmation `POST` unsubscribe (`/api/price-alerts/unsubscribe`, `/unsubscribe`).
+
+---
+
+## Technology Stack
 
 | Category | Technology |
-|----------|-----------|
-| Framework | Next.js 16.5 (App Router + Turbopack) |
-| Language | TypeScript (`strict: true`) |
-| Styling | Tailwind CSS v4 (`@theme` tokens in `src/styles/globals.css`) |
-| UI & Icons | Custom accessible UI primitives + Lucide React |
-| Forms & Validation | React Hook Form + Zod (`src/forms/cost-form.schema.ts` synced with `pricingRegistry`) |
-| AI Intake (Optional) | `@google/genai` server-side structured extraction (`POST /api/ai/extract-workloads`) |
-| Rate Limit & Spend Cap | Upstash Redis REST / `ioredis` adapter with atomic Lua `EVAL` enforcement |
-| Testing | Vitest 5 (`tsconfigPaths: true`, `vitest.setup.ts`, `jsdom`) | 244 deterministic tests across 31 test files |
-| Client Persistence | `localStorage` (`tokenwise-ai:workload-draft:v1`) |
+|---|---|
+| Framework | Next.js 16.5 (App Router + Turbopack) + React 19 |
+| Language & Styling | TypeScript (`strict: true`), Tailwind CSS v4 (`@theme` in `src/styles/globals.css`), Lucide React |
+| Validation & Forms | React Hook Form + Zod (`src/forms/cost-form.schema.ts`) |
+| AI Extraction | `@google/genai` server-side structured output |
+| Database & Storage | Supabase PostgreSQL (`@supabase/supabase-js` + `server-only`, default-deny RLS) + client `localStorage` |
+| Rate Limit & Budget | Upstash Redis REST / `ioredis` adapter with atomic Lua `EVAL` scripts |
+| Email & PDF | Resend SDK + `pdf-lib` multi-page PDF generator |
+| Testing | Vitest 5 (`resolve.tsconfigPaths: true`, `vitest.setup.ts`, `jsdom` + V8 coverage) — 244 tests across 31 suites |
 
-## Quick Start
+---
+
+## Architecture Overview
+
+```text
+Browser UI (/ , /optimizer , /reports/[publicId] , /unsubscribe)
+  └── Client Components (dynamic split AIWorkloadIntake, ResultsDashboard, LeadCaptureForm, ShareReportActions, PriceAlertForm)
+        │
+        ▼ (Strict server-only API boundary)
+Next.js Route Handlers (src/app/api/*)
+  ├── POST /api/ai/extract-workloads   -> Rate Limit + $5/day Redis Lua Budget + Gemini
+  ├── POST /api/reports                -> Signed Session + Server Recalculation + Supabase
+  ├── GET  /api/reports/[publicId]     -> Allowlisted Public JSON (404 if private)
+  ├── POST /api/reports/[publicId]/publish -> Owner-only Consent Toggle
+  ├── GET  /api/reports/[publicId]/pdf -> pdf-lib Binary PDF (Owner or Published)
+  ├── POST /api/leads                  -> Owner Check + Rate Limits + Postgres + Resend
+  └── POST /api/price-alerts (+ /unsubscribe) -> Consent + SHA-256 Token Hash
+```
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) and [FOLDER_STRUCTURE.md](./FOLDER_STRUCTURE.md) for full details.
+
+---
+
+## Five Key Technical Trade-Offs
+
+1. **Deterministic TypeScript Cost Engine vs. LLM Calculations**: Keeping financial math strictly in TypeScript rather than delegating estimates to Gemini guarantees zero hallucinated pricing, exact cent-level ledger reconciliation, offline execution without credentials, and full auditability, at the cost of manually maintaining `pricingRegistry` against vendor doc changes.
+2. **Gemini Structured Schema Subset vs. Strict Client Bounds**: Stripping `minimum`/`maximum` and `minItems`/`maxItems` constraints from Gemini `responseJsonSchema` prevented `400 INVALID_ARGUMENT ("too many states for serving")` failures while pushing exact range validation and alias normalization into server-side Zod schemas.
+3. **Server-Only Default-Deny Supabase RLS vs. Direct Client SDK**: Importing Next.js `server-only`, using `SUPABASE_SECRET_KEY` exclusively, revoking `PUBLIC`/`anon`/`authenticated` table grants, and returning explicit nested Zod projections eliminates accidental email/company leaks across reports at the expense of routing reads/writes through Next.js API handlers.
+4. **Active Registry Separation vs. Flat Model Table**: Splitting `19` active verified models from `17` `historicalModels` and leaving unmet economical tiers empty on DeepSeek/Groq avoids fabricated pricing or broken legacy drafts while adding extra validation recovery UI for saved unsupported drafts.
+5. **Dynamic Client Code Splitting vs. Single Monolithic Bundle**: Deferring `AIWorkloadIntake`, `ResultsDashboard`, lead/alert/share UI, and calculation invocation via `next/dynamic` raised mobile Lighthouse `/optimizer` Performance from `81` (`820 ms` TBT) to `97` (`190 ms` TBT), requiring async settlement waits in DOM integration tests.
+
+---
+
+## Quick Start & Environment Setup
 
 ### Prerequisites
-- Node.js >= 18.17
-- npm
+- Node.js `>= 20.x`
+- npm (`--legacy-peer-deps` recommended for `npm ci` while optional `@testing-library/dom` is omitted)
 
 ### Installation & Local Run
 
 ```bash
 # 1. Install dependencies
-npm install
+npm ci --legacy-peer-deps
 
-# 2. Copy environment template
+# 2. Copy environment template (never commit .env.local)
 cp .env.example .env.local
-# Recommend `npm ci --legacy-peer-deps` on clean installs while `@testing-library/dom` is omitted
 
-# 3. Optional for "Describe with AI": add GEMINI_API_KEY, GEMINI_MODEL,
-#    UPSTASH_REDIS_REST_URL, and UPSTASH_REDIS_REST_TOKEN to .env.local.
-#    Manual entry and cost optimization run without API keys.
-
-# 4. Run development server
+# 3. Start local development server (manual workspace & cost engine work without external keys)
 npm run dev
 ```
 
-### Available Scripts
+### Environment Variables (`.env.example`)
+- **Database (Required for Persistence/Public Reports/Leads/Alerts)**: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY` (migrations `001`–`004` live-verified; `005`–`006` reported applied by developer pending remote schema verification).
+- **AI Intake & Rate Limiting**: `GEMINI_API_KEY`, `GEMINI_MODEL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (fails closed with HTTP `503` and manual fallback when unavailable).
+- **Sessions, URLs & Email**: `SESSION_SECRET` (`>= 16` chars), `NEXT_PUBLIC_APP_URL`, `APP_BASE_URL`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (requires verified DNS domain for production delivery), `RESEND_REPLY_TO_EMAIL`.
+- **Optional Guardrails & CTAs**: `AI_DAILY_BUDGET_USD=5`, `LLM_DAILY_SPEND_CAP_USD=5`, `AI_MAX_INPUT_CHARS=4000`, `AI_MAX_OUTPUT_TOKENS=2048`, `AI_REQUEST_TIMEOUT_MS=25000`, `AI_RATE_LIMIT_REQUESTS=5`, `AI_RATE_LIMIT_WINDOW_SECONDS=60`, `TRUST_PROXY_HEADERS=false`, `RATE_LIMIT_SALT`, `NEXT_PUBLIC_METERLINE_BOOKING_URL`.
 
-| Script | Description |
-|--------|-------------|
-| `npm run dev` | Start development server (`localhost:3000`) |
-| `npm run build` | Produce Next.js production build |
-| `npm run lint` | Run ESLint (`--max-warnings 0`) |
-| `npm run typecheck` | Run TypeScript strict type check (`tsc --noEmit`) |
-| `npm test` | Run full Vitest test suite |
-| `npm run test:watch` | Run Vitest in watch mode |
+---
 
-## Implemented Capabilities (Phases 1–4.8)
+## Testing & Quality Verification
 
-### Phase 4: Report Persistence, Sharing, PDF, Lead Capture & Price Alerts
-- **Session-Scoped Idempotent Reports (`POST /api/reports`)**: Signed HttpOnly `tokenwise_sid` session cookies (`src/lib/security/session.ts`), recursive canonical SHA-256 workload/pricing fingerprints (`src/lib/security/canonical-serializer.ts`), server-authoritative deterministic optimization across all levers (Model Substitution, 80/20 Intelligent Routing, Prompt Caching, Batch Processing, 20% Meterline Discount), and immutable persistence (`201` created, `200` matching retry, `409` conflict on payload mismatch).
-- **Lead Capture & Transactional Email (`POST /api/leads`, `src/lib/email-service.ts`, `LeadCaptureForm`)**: Results stay accessible without email or login. Lead submission verifies caller session ownership, enforces Redis fail-closed rate limits (IP, recipient, report), deduplicates via PostgreSQL unique constraint, reserves `email_deliveries` idempotently, and delivers HTML-escaped + plain-text summaries via Resend without leaking private report URLs.
-- **Explicit Public Reports (`POST /api/reports/[publicId]/publish`, `GET /api/reports/[publicId]`, `/reports/[publicId]`)**: Saving remains private until explicit user publication consent; unpublished or invalid IDs return `404`. Public views enforce nested Zod allowlists (`publicOptimizationReportSchema`).
-- **Real Multi-Page PDF Download (`GET /api/reports/[publicId]/pdf`, `src/lib/reports/pdf-generator.ts`)**: `pdf-lib` binary PDF generator with financial summary, workload breakdown, pricing sources/dates, assumptions, limitations, and page numbers. Accessible to owning sessions or publicly when published.
-- **Dynamic Open Graph & Social Sharing (`src/app/reports/[publicId]/opengraph-image.tsx`, `ShareReportActions`)**: `1200x630` PNG image generation (`next/og`), dynamic `generateMetadata` using `NEXT_PUBLIC_APP_URL`, Copy Link with clipboard fallback, LinkedIn, X, Native Web Share API, and Download PDF.
-- **Savings Threshold CTA & Price Alerts (`BusinessCTA`, `/api/price-alerts`, `/api/price-alerts/unsubscribe`, `/unsubscribe`)**: Thresholds at `> $1,000` (Meterline consultation CTA), `< $50` (honest modest-savings messaging + price alert signup), and `$50–$1,000` inclusive (actionable recommendations). Price alerts use explicit consent, SHA-256 hashed unsubscribe tokens, and non-mutating `GET` + confirmation `POST` unsubscribe handling.
+```bash
+# Lint (--max-warnings 0) & strict TypeScript check
+npm run lint
+npm run typecheck
 
-### Phase 4.1: Supabase Database Foundation
-- **Server-only Supabase client (`src/lib/supabase-client.ts`)**: Enforces Next.js `server-only` package isolation; uses `SUPABASE_SECRET_KEY` exclusively with browser session persistence disabled; provides `checkSupabaseStatus()` / `verifySupabaseConnectivity()` distinguishing API reachability from confirmed schema tables.
-- **Ordered database migrations (`supabase/migrations/20240101_001` through `004`)**: Creates `optimization_reports`, `leads`, `price_alert_subscriptions`, and `email_deliveries` tables.
-- **Strict default-deny Row Level Security (RLS)**: RLS is enabled on all 4 tables with table privileges revoked from `PUBLIC`, `anon`, and `authenticated` (no public-read or unrestricted authenticated `SELECT` policies); `service_role` only. Public report previews are served strictly through server-side allowlisted field projections (`reportsRepository.getPublicReportByPublicId`).
-- **Database integrity & immutability**: Snapshot immutability trigger on `optimization_reports`, exact monetary reconciliation `CHECK` constraints, email normalization triggers and concurrent-safe unique indexes on `leads (report_id, lower(email))` and nullable `price_alert_subscriptions` (`WHERE report_id IS NULL` and `WHERE report_id IS NOT NULL`), SHA-256 hex check on `unsubscribe_token_hash`, and unique `idempotency_key` tracking in `email_deliveries`.
-- **Zod-validated schemas & server-only repositories (`src/lib/supabase-types.ts`, `src/lib/repositories/`)**: Typed interfaces and repositories with conflict/error classes (`DuplicateRecordError`, `ImmutableRecordError`, `DatabaseOperationError`).
+# Full automated suite (31 files, 244 tests + V8 coverage)
+npm test
 
-### Phase 1–3 (previously listed)
+# Watch mode or targeted registry integrity check
+npm run test:watch
+npx vitest run __tests__/pricing/registry-integrity.test.ts --coverage.enabled=false
 
-1. **Landing Page (`/`)**: Responsive navbar, two-column hero, illustrative dashboard preview, 7 supported AI providers, feature grid, workflow explanation, privacy guarantees, accessible FAQ accordions, and footer.
-2. **Optimizer Workspace (`/optimizer`)**:
-   - **Manual Entry**: Nine-field validated workload editor grouped by Model Configuration, Usage Metrics, Workload Requirements, and Optimization Opportunities, synchronized dynamically with `pricingRegistry`.
-   - **Describe with AI (`AIWorkloadIntake`)**: Natural-language input (`1–4,000` chars) backed by `/api/ai/extract-workloads`, editable workload review with `Provided` / `Inferred` / `Missing` field indicators, explicit unsupported-model warnings without silent substitution, and confirm-to-portfolio integration.
-   - **Portfolio Management**: Add, duplicate, remove, and confirmed reset actions with `localStorage` draft persistence.
-3. **Deterministic Cost Engine & Results Dashboard**:
-   - Full-precision intermediate math across quality-constrained model substitution, verified prompt caching (`>= 1,024` repeated prefix tokens, cache-write checks), verified batch pricing checks, and separate 20% Meterline committed discount.
-   - Largest-remainder integer-cent reconciliation (`allocateCentsExactly`) ensuring displayed incremental breakdown rows equal total monthly savings with zero penny discrepancy.
-   - Results dashboard displaying cost summary, savings chart, incremental breakdown, per-workload recommendations, up to 3 alternative models, pricing sources, assumptions, skipped reasons, and conditional business CTA.
+# Production build
+npm run build
+```
 
-## Security Model
+See [TESTS.md](./TESTS.md) for the complete test suite inventory.
 
-- **Server-only credentials**: `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` never enter client bundles or `localStorage`.
-- **Private database isolation**: Public clients (`anon` and `authenticated` roles) have zero direct `SELECT`/`INSERT`/`UPDATE`/`DELETE` privileges on `optimization_reports`, `leads`, `price_alert_subscriptions`, or `email_deliveries`; future public report endpoints expose only explicitly allowlisted `PublicOptimizationReport` fields server-side.
-- **Atomic `$5` Daily Budget Cap (`src/lib/security/ai-budget.ts`)**: Lua `EVAL` reserves conservative per-request ceilings across concurrent requests and every retry attempt (`budget:{YYYY-MM-DD}` + `budget:reservation:{YYYY-MM-DD}`), accounts for `thoughtsTokenCount`, settles idempotently against the reservation's UTC day across midnight rollovers, and never releases reservations when upstream billing is uncertain (e.g., timeouts or 5xx failures).
-- **Atomic Spoof-Resistant Rate Limiting (`src/lib/security/rate-limit.ts`, `client-ip.ts`)**: Single-round-trip Lua `EVAL` window enforcement with SHA-256 bucket hashing that ignores client-spoofable forwarded headers unless `VERCEL=1` or `TRUST_PROXY_HEADERS=true`.
-- **Fail-Closed & Sanitized Errors**: Redis outages fail closed (`HTTP 503`) with manual-entry fallback; server logs and HTTP error responses never expose API keys, Redis tokens, or raw user descriptions.
+---
+
+## Deployment Instructions (Vercel)
+
+1. Verify remote Supabase schema state for migrations `001`–`006` without blindly dropping/reapplying existing tables.
+2. Import the repository into Vercel with install command `npm ci --legacy-peer-deps` and build command `npm run build`.
+3. Add all required server-only environment variables (`SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_*`, `RESEND_*`, `SESSION_SECRET`) plus `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_APP_URL` set to your production domain.
+4. Verify your Resend sending domain DNS (`RESEND_FROM_EMAIL`) for unrestricted transactional email delivery.
+5. After deployment, run Lighthouse on `/`, `/optimizer`, and a live published `/reports/<publicId>`.
+
+---
+
+## Deployment, Screenshots & Demo Links (Pending User Assets)
+
+- **Live Deployed URL**: `[Pending Vercel deployment — developer to add verified production URL]`
+- **Demo Video Link**: `[Pending walkthrough recording — developer to add link]`
+- **Screenshots (3 Required Before Final Submission)**:
+  1. Landing Page (`/`): `[Pending capture — developer to add screenshot path]`
+  2. Optimizer Workspace & AI Intake (`/optimizer`): `[Pending capture — developer to add screenshot path]`
+  3. Optimization Results Dashboard / Shared Report / PDF Export: `[Pending capture — developer to add screenshot path]`
+
+---
 
 ## Documentation Index
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md)
-- [PRICING_SOURCES.md](./PRICING_SOURCES.md)
-- [PROMPTS.md](./PROMPTS.md)
-- [MODEL_TIERS.md](./MODEL_TIERS.md)
-- [TESTS.md](./TESTS.md)
-- [BUILD_LOG.md](./BUILD_LOG.md)
-- [FINAL_REPORT.md](./FINAL_REPORT.md)
+- [ARCHITECTURE.md](./ARCHITECTURE.md) | [DEVLOG.md](./DEVLOG.md) | [BUILD_LOG.md](./BUILD_LOG.md) | [FINAL_REPORT.md](./FINAL_REPORT.md)
+- [PRICING_SOURCES.md](./PRICING_SOURCES.md) | [MODEL_TIERS.md](./MODEL_TIERS.md) | [PROMPTS.md](./PROMPTS.md) | [TESTS.md](./TESTS.md)
+- [DESIGN.md](./DESIGN.md) | [PHASES.md](./PHASES.md) | [FOLDER_STRUCTURE.md](./FOLDER_STRUCTURE.md) | [PRD.md](./PRD.md) | [RULES.md](./RULES.md)
+- [GTM.md](./GTM.md) | [UNIT_ECONOMICS.md](./UNIT_ECONOMICS.md) | [METRICS.md](./METRICS.md) | [LANDING_COPY.md](./LANDING_COPY.md) | [CUSTOMER_CONVERSATIONS.md](./CUSTOMER_CONVERSATIONS.md) | [RETRO.md](./RETRO.md)
 
 ## License
 

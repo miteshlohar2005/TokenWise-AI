@@ -189,7 +189,7 @@ Verified at the end of Phase 5M:
 Executed via headless Chrome Lighthouse (`npx lighthouse`) against live `npx next start --port 3005` (`2026-12-18`):
 - **Landing page (`http://localhost:3005/`)**: **Performance 90** (FCP `0.9 s`, LCP `0.9 s`, TBT `400 ms`, CLS `0`), **Accessibility 96**, **Best Practices 96**, **SEO 100**. (**IMPLEMENTED AND VERIFIED**)
 - **Optimizer (`http://localhost:3005/optimizer`)**: **Performance 97** (FCP `0.8 s`, LCP `0.8 s`, TBT `190 ms`, CLS `0`), **Accessibility 100**, **Best Practices 96**, **SEO 100**. (**IMPLEMENTED AND VERIFIED**)
-- **Public report (`/reports/[publicId]`)**: **BLOCKED** from live Lighthouse production audit until remote Supabase migrations `005`/`006` are applied and a real report is saved & published.
+- **Public report (`/reports/[publicId]`)**: **BLOCKED** from live Lighthouse production audit until remote schema verification confirms migrations `005`/`006` and a real report is saved & published.
 
 ---
 
@@ -219,8 +219,8 @@ Actual environment variables read from `.env.example` & runtime code:
 
 ## 17. Remaining Manual Actions Required From User — **BLOCKED**
 
-1. **Apply Remote Supabase Migrations**: Run [`supabase/migrations/20240101_005_add_report_idempotency.sql`](file:///c:/Users/lohar/Desktop/TokenWise%20AI/supabase/migrations/20240101_005_add_report_idempotency.sql) and [`supabase/migrations/20240101_006_subscription_delete_safety.sql`](file:///c:/Users/lohar/Desktop/TokenWise%20AI/supabase/migrations/20240101_006_subscription_delete_safety.sql) in order via the Supabase SQL Editor.
+1. **Verify Remote Supabase Schema State**: Read-only verify that [supabase/migrations/20240101_005_add_report_idempotency.sql](file:///c:/Users/lohar/Desktop/TokenWise%20AI/supabase/migrations/20240101_005_add_report_idempotency.sql) and [supabase/migrations/20240101_006_subscription_delete_safety.sql](file:///c:/Users/lohar/Desktop/TokenWise%20AI/supabase/migrations/20240101_006_subscription_delete_safety.sql) (previously reported applied by the developer) match expected columns/triggers in Supabase rather than blindly reapplying them.
 2. **Deploy to Vercel & Set Secrets**: Import repository to Vercel, configure production env vars above (`npm install --legacy-peer-deps` install command if using `@testing-library/react` without `@testing-library/dom`), and push/deploy manually.
 3. **Verify Resend Custom Sender Domain**: Complete DNS verification for `RESEND_FROM_EMAIL` before sending production emails beyond sandbox recipients.
-4. **Live Public Report Lighthouse Check**: After applying migrations and publishing a report, run `npx lighthouse https://<your-domain>/reports/<publicId> --only-categories=performance,accessibility,best-practices`.
+4. **Live Public Report Lighthouse Check**: Once remote schema verification passes and a live report is published, run `npx lighthouse https://<your-domain>/reports/<publicId> --only-categories=performance,accessibility,best-practices`.
 5. **Customer Interviews & Submission Assets**: Conduct 3 real customer interviews (`CUSTOMER_CONVERSATIONS.md`), capture 3 README screenshots, and record the demo video before final Phase 6 submission.

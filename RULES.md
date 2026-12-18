@@ -1,5 +1,7 @@
 # RULES.md — Development Rules & Mandatory Policies
 
+> **Governance Update (2026-12-18):** Original Phase 0/1 baseline rules below remain active (no committed secrets, strict TypeScript, Zod single source of truth, deterministic financial calculations, no fabricated interviews/logs/metrics). Where early Phase 0 lines refer to *"Phase 1"* or deferred integrations, live **Phases 3–5** capabilities (`@google/genai` intake, Upstash Redis Lua security, Supabase `server-only` repositories, Resend emails, PDF/OG routes, native Vitest `tsconfigPaths`, and ESLint `--max-warnings 0` without standalone Prettier) now govern active development.
+
 ## 1. Git & Repository
 
 ### 1.1 Preserve Existing Repository
@@ -140,18 +142,18 @@
 - No external API calls in Phase 1
 - Easy to extend later with Gemini API, etc.
 
-## 7. Mandatory MVP Requirements Checklist
+## 7. Mandatory MVP Requirements Status (Updated 2026-12-18)
 
 | # | Requirement | Status |
-|---|------------|--------|
-| 1 | Landing page with hero, features, CTA | ✅ Planned |
-| 2 | Multi-workload manual input form | ✅ Planned |
-| 3 | Every field required by assignment | ✅ Planned |
-| 4 | Form validation and localStorage persistence | ✅ Planned |
-| 5 | Typed model pricing registry foundation | ✅ Planned |
-| 6 | Initial automated tests | ✅ Planned |
-| 7 | GitHub Actions CI for lint, type-check, tests | ✅ Planned |
-| 8 | Environment variable configuration and security | ✅ Planned |
-| 9 | Required documentation skeletons | ✅ Planned |
+|---|---|---|
+| 1 | Landing page with hero, features, CTA | ✅ Implemented & Lighthouse-verified |
+| 2 | Multi-workload manual & AI input form | ✅ Implemented & tested |
+| 3 | Every field required by assignment | ✅ All 9 validated fields implemented |
+| 4 | Form validation and `localStorage` persistence | ✅ Implemented & tested |
+| 5 | Verified model pricing registry | ✅ 19 active verified + 17 historical models |
+| 6 | Automated tests | ✅ 244 passing tests across 31 suites |
+| 7 | GitHub Actions CI for lint, typecheck, tests, build | ✅ Fixed workflow (`.github/workflows/ci.yml`) |
+| 8 | Environment variable isolation & security | ✅ `.env.local` ignored/untracked; `server-only` enforced |
+| 9 | Required submission documentation | ✅ All 14+ root docs created (`BUILD_LOG.md` hours, `CUSTOMER_CONVERSATIONS.md`, `RETRO.md` ratings pending user) |
 
-*Check off each as implemented in Phase 1*
+*Historical Phase 0 plan evolved into full Phases 1–5 delivery above.*

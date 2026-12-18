@@ -1,5 +1,7 @@
 # PRD.md — Product Requirements Document
 
+> **Historical vs. Current Implementation Note:** Sections 1–7 below preserve the original **Phase 0 (`2026-12-16`) planning baseline**. In Phases 1–5, the MVP evolved from compute/vector-storage/transfer estimates to the shipped **9-field workload optimizer** (`provider`, `model`, `monthlyRequests`, `averageInputTokens`, `averageOutputTokens`, `taskType`, `qualityRequirement`, `repeatedInputPrefix`, `batchEligibleRequests`), live Gemini natural-language extraction (`Describe with AI`), Supabase PostgreSQL persistence, Upstash Redis rate limiting & `$5/day` budget cap, Resend transactional email, real PDF export, public report sharing, and price alerts.
+
 ## Product: TokenWise AI — LLM Cost Optimizer
 
 ### 1. Vision
@@ -90,10 +92,11 @@ Total Cost = (prompt_tokens * cost_prompt + completion_tokens * cost_completion 
 - Zero API key exposure in client bundles
 - CI passes: lint, type-check, and tests
 
-### 7. Out of Scope (Post-MVP)
-- Real-time token counting API integration
-- User authentication and accounts
-- Multi-user collaboration
-- Historical cost trending
-- Advanced ML-based recommendations
-- Integration with Supabase/Upstash/Resend
+### 7. Original Phase 0 Out-of-Scope Notes (Historical Baseline)
+The items below were out of scope in the **Phase 0/1 MVP** plan; by **Phase 5 (`2026-12-18`)**, optional AI extraction, Supabase persistence, Upstash Redis security, Resend email, and historical report snapshots have been implemented while user login accounts, real-time telemetry ingestion, and scheduled price monitoring remain out of scope/inactive:
+- Real-time token counting API integration *(not implemented)*
+- User authentication and accounts *(intentionally omitted — anonymous `HttpOnly` sessions used instead)*
+- Multi-user collaboration *(not implemented)*
+- Automated historical cost telemetry & scheduled alert cron *(not active)*
+- Advanced ML-based recommendations *(intentionally kept deterministic in TypeScript)*
+- Phase 1 exclusion of Supabase/Upstash/Resend *(superseded and implemented in Phases 3–4)*

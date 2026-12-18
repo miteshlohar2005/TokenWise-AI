@@ -36,6 +36,7 @@ Reusable components live under `src/components/`:
 - `landing/ProviderList.tsx` (`ProviderList`)
 - `landing/FAQAccordion.tsx` (`FAQAccordion`)
 - `optimizer/CalculateSavingsPanel.tsx` (`CalculateSavingsPanel`)
+- `optimizer/AIWorkloadIntake.tsx` (`AIWorkloadIntake` — loaded dynamically via `next/dynamic`)
 - `optimizer/WorkloadCard.tsx` (`WorkloadCard`)
 - `optimizer/OptimizerWorkspace.tsx` (`OptimizerWorkspace`)
 - `results/ResultsDashboard.tsx` (`ResultsDashboard`)
@@ -46,13 +47,18 @@ Reusable components live under `src/components/`:
 - `results/ModelRecommendations.tsx` (`ModelRecommendations`)
 - `results/AssumptionsPanel.tsx` (`AssumptionsPanel`)
 - `results/BusinessCTA.tsx` (`BusinessCTA`)
+- `results/LeadCaptureForm.tsx` (`LeadCaptureForm`)
+- `reports/PublicReportView.tsx` (`PublicReportView`)
+- `reports/ShareReportActions.tsx` (`ShareReportActions`)
+- `alerts/PriceAlertForm.tsx` (`PriceAlertForm`)
+- `alerts/UnsubscribeClient.tsx` (`UnsubscribeClient`)
 
 ---
 
 ## 2. Page Designs
 
 ### 2.1 Landing Page (`src/app/page.tsx`)
-Structured as an original Linear/Vercel/Stripe-inspired B2B SaaS page with clear separation between implemented Phase 1 capabilities and upcoming Phase 2–4 milestones:
+Structured as an original Linear/Vercel/Stripe-inspired B2B SaaS page distinguishing core self-serve optimizer features from optional AI/email integrations:
 1. **Navigation (`Navbar`)**: Sticky header with TokenWise AI wordmark, section anchors, Optimizer link, `"No login required"` status pill, mobile drawer, and primary CTA
 2. **Two-Column Hero + Primary CTA**: Left column value proposition, primary CTA to `/optimizer`, secondary anchor to `#how-it-works`, trust badges; right column `HeroPreview`
 3. **Product Dashboard Preview (`HeroPreview`)**: Illustrative multi-workload optimization summary clearly labeled **"Illustrative preview"**
@@ -101,4 +107,8 @@ Single source of truth in `src/forms/cost-form.schema.ts` using `costFormSchemaW
 - **Validation**: React Hook Form (`mode: "onBlur"`, `reValidateMode: "onChange"`) with `@hookform/resolvers/zod`
 - **Persistence (`src/lib/storage.ts`)**: Versioned key `tokenwise-ai:workload-draft:v1` (`WORKSPACE_SCHEMA_VERSION = 1`) storing `draft` and `workloads`
 - **Resilience**: Corrupted JSON, invalid objects, outdated schema versions, and unavailable `localStorage` fall back cleanly to defaults and display an explicit status/warning banner
-- **Accessibility**: Native `<label htmlFor>`, `aria-describedby` helper text, `role="alert"` inline errors, `focus-visible` outlines, 44px touch targets on primary controls, Escape-dismissible dialogs/menus, and `data-scroll-behavior="smooth"` on `<html>` for clean Next.js route transitions
+- **Accessibility**: Native `<label htmlFor>`, `aria-describedby` helper text, `role="alert"` inline errors, `focus-visible` outlines, 44px touch targets on primary controls, Escape-dismissible dialogs/menus, `@media (prefers-reduced-motion: reduce)` support in `src/styles/globals.css`, and `data-scroll-behavior="smooth"` on `<html>` for clean Next.js route transitions.
+
+### 2.3 Public Reports (`/reports/[publicId]`) & Unsubscribe (`/unsubscribe`)
+- Immutable published reports render via `PublicReportView` and `ShareReportActions` (Copy link with fallback, LinkedIn, X, Native Web Share API, Download PDF) alongside dynamic `1200x630` PNG Open Graph cards; private/unpublished IDs render a safe `404`.
+- `/unsubscribe` uses a non-mutating token check followed by an explicit POST confirmation button (`UnsubscribeClient`).

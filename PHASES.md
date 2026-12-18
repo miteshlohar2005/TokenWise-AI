@@ -230,64 +230,53 @@ This document outlines the phased roadmap for the TokenWise AI project, a compre
 - **Automated Testing**: 177 tests across 23 test files (16 new report generation + 18 new API route tests)
 - **All verification commands pass**: lint, typecheck, test, build ✓
 
-## Phase 5 — Production Readiness
-- December 20, 2026
-- Integration testing (end-to-end workflows)
-- Accessibility audit (WCAG AA compliance)
-- Lighthouse optimization (Performance ≥85, Accessibility ≥90, Best Practices ≥90)
-- Business documentation completion
-- Customer feedback implementation
-- Deployment to Vercel
+## Phase 5 — Production Readiness (Started 2026-12-18; Target Completion 2026-12-20)
+- Core codebase/Lighthouse optimization, pricing modernization, and Vitest 5 cleanup completed in commit `40cb482` (`2026-12-18`).
+- Live deployed URL check, customer interviews, and final submission packaging remain pending user execution across Dec 19–21.
 
-## Phase 6 — Final Submission
-- December 21, 2026
-- Final verification
-- Documentation completion
-- Screenshots (minimum 3 README screenshots)
-- Demo video link
-- GitHub CI verification (green checks)
-- Submission preparation
+## Phase 6 — Final Submission (Upcoming: December 21, 2026)
+- Final submission verification, README screenshots, demo video, customer interviews, and daily commit/build-log completion (not yet started).
 
-## MVP Requirements Checklist (Six Mandatory Features)
+## MVP & Final Assignment Requirements Status (As of 2026-12-18)
 | # | Requirement | Status |
 |---|------------|--------|
-| 1 | Multi-workload input | ✅ All 9 fields implemented |
-| 2 | Plain-English AI intake | ✅ Form fields in plain language |
-| 3 | Deterministic cost engine | ✅ Foundation in place (Phase 2) |
-| 4 | Results dashboard | ⏳ Phase 4 |
-| 5 | Lead capture, storage, and abuse protection | ⏳ Phase 5 |
-| 6 | Shareable public result URL | ⏳ Phase 4 |
+| 1 | Multi-workload input | ✅ Complete (all 9 fields + validation) |
+| 2 | Plain-English AI intake | ✅ Complete (`Describe with AI` + Gemini structured JSON) |
+| 3 | Deterministic cost engine | ✅ Complete (`optimizer.ts` + cent-exact ledger + 19 verified active models) |
+| 4 | Results dashboard | ✅ Complete (`ResultsDashboard` + chart + alternatives + sources) |
+| 5 | Lead capture, storage, and abuse protection | ✅ Complete in codebase (Supabase, Redis Lua rate limits/cap, Resend) |
+| 6 | Shareable public result URL | ✅ Complete (`/reports/[publicId]`, publish toggle, PDF, OG PNG) |
 
-**Six mandatory MVP requirements from assignment:**
+**Six mandatory MVP requirements:**
 1. ✅ Multi-workload input — Complete
 2. ✅ Plain-English AI intake — Complete
-3. ⏳ Deterministic cost engine — Foundation ready, Phase 2
-4. ⏳ Results dashboard — Phase 4
-5. ⏳ Lead capture and abuse protection — Phase 5
-6. ⏳ Shareable public result URL — Phase 4
+3. ✅ Deterministic cost engine — Complete (Phase 2 & hardened in Phase 5)
+4. ✅ Results dashboard — Complete (Phase 2.5 & dynamically split in Phase 5)
+5. ✅ Lead capture and abuse protection — Complete in code (Phase 3–4; Resend domain DNS pending externally)
+6. ✅ Shareable public result URL — Complete in code (Phase 4)
 
-**Six final assignment requirements (beyond MVP):**
+**Assignment requirements (beyond MVP):**
 - ✅ No login required
 - ✅ Email requested only after results
-- ✅ Six provider groups with current model coverage — ✅ Implemented (OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, Groq/Together)
-- ✅ AI extraction must support user review and editing — ✅ Form allows manual editing
-- ✅ Inferred values must be clearly marked — ✅ Form supports manual override
-- ✅ Manual fallback must work when AI fails — ✅ Form has clear manual input
-- ⏅ High-savings users above $1,000/month receive prominent Meterline CTA — ⏳ Phase 5
-- ⏅ Low-savings users below $50/month receive honest messaging — ⏳ Phase 5
-- ⏅ Real database storage — ⏳ Phase 5
-- ⏅ Transactional email delivery — ⏳ Phase 5
-- ⏅ Public reports exclude email and company name — ⏳ Phase 5
-- ✅ Dynamic Open Graph image and Twitter/X metadata — ⏳ Phase 4
-- ✅ Hard LLM spend cap of $5/day — ⏳ Phase 3
-- ⏅ Minimum five distinct calendar days of Git commits — ⏳ To be tracked
-- ⏅ Six genuine daily build-log entries — ⏳ BUILD_LOG.md
-- ⏅ Three real customer conversations — ⏳ CUSTOMER_CONVERSATIONS.md
-- ✅ Public GitHub repository — ✅ https://github.com/miteshlohar2005/TokenWise-AI.git
-- ✅ Live deployed application — ⏳ Vercel (Phase 5)
-- ✅ Minimum three README screenshots — ⏳ To capture
-- ✅ Demo video link — ⏳ To produce
-- ✅ Lighthouse mobile targets: Performance ≥85, Accessibility ≥90, Best Practices ≥90 — ⏳ Phase 5
+- ✅ Seven provider groups with current model coverage — ✅ Complete (`19` unique active verified models + `17` historical archive)
+- ✅ AI extraction supports user review and editing
+- ✅ Inferred & missing values clearly marked (`Provided` / `Inferred` / `Missing`)
+- ✅ Manual fallback works when AI fails
+- ✅ High-savings users above $1,000/month receive Meterline CTA (`BusinessCTA`)
+- ✅ Low-savings users below $50/month receive honest modest-savings messaging & price alerts
+- ✅ Real database storage (Supabase `001`–`004` live-verified; `005`–`006` reported applied by developer pending remote schema verification)
+- ⏳ Transactional email delivery — Code complete (`Resend` SDK), live custom sender DNS pending verification
+- ✅ Public reports exclude email and company name (nested allowlists enforced)
+- ✅ Dynamic Open Graph image and X/Twitter metadata
+- ✅ Hard LLM spend cap of $5/day (`ai-budget.ts` atomic Lua reservations)
+- ⏳ Minimum five distinct calendar days of Git commits — **3 distinct calendar days so far** (`Dec 16`, `Dec 17`, `Dec 18`); commits needed on `Dec 19–21`
+- ⏳ Six genuine daily build-log entries — Days 1–3 structured in `BUILD_LOG.md` (hours pending developer entry); Days 4–6 (`Dec 19–21`) upcoming
+- ⏳ Three real customer conversations — Templates ready in `CUSTOMER_CONVERSATIONS.md`; real interviews pending
+- ✅ Public GitHub repository — https://github.com/miteshlohar2005/TokenWise-AI.git
+- ⏳ Live deployed application — Ready for Vercel deployment (manual deployment pending)
+- ⏳ Minimum three README screenshots — Pending capture
+- ⏳ Demo video link — Pending recording
+- ✅ Lighthouse mobile targets locally verified (`next start --port 3005`): `/` (`90 Perf / 96 A11y / 96 BP`), `/optimizer` (`97 Perf / 100 A11y / 96 BP`); deployed public report audit pending live deployment
 
 ## Six-Day Development Schedule
 | Day | Date | Focus |
@@ -302,7 +291,7 @@ This document outlines the phased roadmap for the TokenWise AI project, a compre
 ## Phase 4 Completion Status (Phases 4.1–4.8) ✅
 
 Implemented across the codebase and locally verified via automated test suites:
-- **Phase 4.1 Supabase Foundation**: `server-only` isolation, default-deny RLS migrations `001`–`004` (applied remotely) plus `005`–`006` (ready for SQL Editor execution).
+- **Phase 4.1 Supabase Foundation**: `server-only` isolation, default-deny RLS migrations `001`–`004` (live-verified `2026-12-17`) plus `005`–`006` (reported applied by developer; remote schema verification pending).
 - **Phase 4.2 Session-Scoped Idempotent Reports**: Signed HttpOnly `tokenwise_sid` session cookies (`src/lib/security/session.ts`), recursive canonical SHA-256 workload and pricing fingerprints, session-scoped deduplication (`409` on mismatch), and atomic repository persistence (`POST /api/reports`).
 - **Phase 4.3 Lead Capture & Transactional Email**: `LeadCaptureForm` + hardened `POST /api/leads` (owner session check, fail-closed Redis, IP/recipient/report rate limits, DB uniqueness, atomic `email_deliveries` reservation, Resend HTML/plain-text templates with HTML escaping and `includePublicLink` gating).
 - **Phase 4.4 Public Reports**: Explicit owner-consented publication (`POST /api/reports/[publicId]/publish`), allowlisted `GET /api/reports/[publicId]`, immutable `/reports/[publicId]` page, `404` on unpublished or invalid IDs.
@@ -312,9 +301,9 @@ Implemented across the codebase and locally verified via automated test suites:
 - **Phase 4.8 Production Engine & Registry Alignment**: Verified pricing updates (`gpt-4o`, `gpt-4o-mini`, `gemini-1.5-pro`, `gemini-1.5-flash`), 80/20 intelligent routing integrated in `optimizer.ts` (`breakdown.intelligentRouting`), non-overlapping batch & caching, and cent-exact attribution reconciliation.
 
 ## Remaining External / Manual Steps (Post-Code)
-- Execute `supabase/migrations/20240101_005_add_report_idempotency.sql` and `20240101_006_subscription_delete_safety.sql` in Supabase SQL Editor.
+- Verify remote Supabase schema readiness for `supabase/migrations/20240101_005_add_report_idempotency.sql` and `20240101_006_subscription_delete_safety.sql` (reported applied by developer).
 - Configure verified `RESEND_FROM_EMAIL` sender domain and production environment variables on Vercel (`SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`, Supabase, Redis, Gemini, Resend).
-- Conduct real customer conversations (templates prepared in `CUSTOMER_CONVERSATIONS.md`), deploy to Vercel, capture README screenshots, record demo video, and verify live `/reports/[publicId]` once published.
+- Conduct 3 real customer conversations (`CUSTOMER_CONVERSATIONS.md`), complete `RETRO.md` ratings & `BUILD_LOG.md` hours + Days 4–6 (`Dec 19–21`), deploy to Vercel, capture README screenshots, record demo video, and verify live `/reports/[publicId]` once published.
 
 ## Phase 5 — Production Readiness Repair & Hardening (2026-12-18)
 - **Pricing Registry Modernization (`src/lib/pricing/registry.ts`)**: Verified current official pricing across OpenAI (`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6-luna`), Anthropic (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` with 5-minute write surcharges), Google Gemini (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.1-flash-lite`), Mistral (`mistral-large-latest`, `mistral-small-latest`, `ministral-8b-latest`), DeepSeek (`deepseek-v4-pro`, `deepseek-flash`), Groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`), and Together AI (`Qwen/Qwen4-Max`, `deepseek-ai/DeepSeek-V4.1-Flash`, `Qwen/Qwen3.5-9B`) — **19 unique active verified models**, **0 duplicates**, and **17 historical/retired models** separated into `historicalModels`. Unmet 3-tier slots on DeepSeek and Groq documented without fabrication.
