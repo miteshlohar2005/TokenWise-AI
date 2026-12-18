@@ -8,9 +8,16 @@ TokenWise AI helps engineering teams model AI infrastructure usage, combine plai
 </p>
 
 <p>
+  <a href="https://tokenwise-ai-phi.vercel.app/">
+    <img src="https://img.shields.io/badge/Live_Demo-tokenwise--ai--phi.vercel.app-1d4ed8?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo — TokenWise AI on Vercel" />
+  </a>
+</p>
+
+<p>
   <a href="https://github.com/miteshlohar2005/TokenWise-AI/actions/workflows/ci.yml">
     <img src="https://github.com/miteshlohar2005/TokenWise-AI/actions/workflows/ci.yml/badge.svg" alt="CI Workflow Status" />
   </a>
+  <img src="https://img.shields.io/badge/Vercel-Deployed-15803d?logo=vercel&logoColor=white" alt="Deployed on Vercel" />
   <img src="https://img.shields.io/badge/Next.js-16.5-1d4ed8?logo=nextdotjs&logoColor=white" alt="Next.js 16.5" />
   <img src="https://img.shields.io/badge/React-19-0f172a?logo=react&logoColor=61dafb" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7_Strict-1e40af?logo=typescript&logoColor=white" alt="TypeScript Strict" />
@@ -21,6 +28,7 @@ TokenWise AI helps engineering teams model AI infrastructure usage, combine plai
 </p>
 
 <p>
+  <a href="https://tokenwise-ai-phi.vercel.app/">Live App</a> &middot;
   <a href="#product-screenshots">Screenshots</a> &middot;
   <a href="#system-architecture">Architecture</a> &middot;
   <a href="#cost-optimization-pipeline">Cost Pipeline</a> &middot;
@@ -487,13 +495,15 @@ Measured V8 coverage across `src/`: **70.76%** Statements, **59.36%** Branches, 
 
 ### Local Production-Build Mobile Lighthouse Measurements
 
-Measured locally via headless Chrome (`npx lighthouse`) against `npx next start --port 3005` on `2026-12-18` *(these are **local production-build measurements**, not deployed production results; earlier `lighthouse-report.json` / `lighthouse-prod-report.json` files audited `/` at `100` Perf / `100` A11y / `96` BP before Phase 3–5 additions)*:
+Measured locally via headless Chrome (`npx lighthouse`) against `npx next start --port 3005` on `2026-12-18` *(these are **local production-build measurements**, not deployed production results on `https://tokenwise-ai-phi.vercel.app/`, where deployed Lighthouse reports have not yet been recorded; earlier `lighthouse-report.json` / `lighthouse-prod-report.json` files audited local `/` at `100` Perf / `100` A11y / `96` BP before Phase 3–5 additions)*:
 
 | Page (Local `next start --port 3005`) | Performance | Accessibility | Best Practices | SEO | FCP | LCP | TBT | CLS |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Landing page (`/`) | **90** | **96** | **96** | **100** | `0.9 s` | `0.9 s` | `400 ms` | `0` |
 | Optimizer (`/optimizer`) | **97** | **100** | **96** | **100** | `0.8 s` | `0.8 s` | `190 ms` | `0` |
-| Public report (`/reports/[publicId]`) | Pending | Pending | Pending | Pending | — | — | — | — |
+| Public report (`/reports/[publicId]`) | Not run locally | — | — | — | — | — | — | — |
+
+*(Deployed Lighthouse measurements against `https://tokenwise-ai-phi.vercel.app/` are not listed here because actual deployed Lighthouse audit JSON files do not yet exist.)*
 
 ---
 
@@ -511,20 +521,22 @@ Measured locally via headless Chrome (`npx lighthouse`) against `npx next start 
 
 ## Deployment
 
-Production deployment to **Vercel** is currently **pending**. Steps to deploy safely:
+TokenWise AI is **successfully deployed on Vercel** at [https://tokenwise-ai-phi.vercel.app/](https://tokenwise-ai-phi.vercel.app/).
 
-1. **Import Repository**: Connect `miteshlohar2005/TokenWise-AI` in Vercel using install command `npm ci --legacy-peer-deps` and build command `npm run build`.
-2. **Configure Production Environment Variables**: Set `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`, `APP_BASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `RESEND_REPLY_TO_EMAIL`.
-3. **Verify Database Schema**: Perform a read-only check that Supabase migrations `001`–`006` match table/constraint expectations rather than blindly reapplying existing migrations.
-4. **Verify Resend Sending Domain**: Complete DNS TXT/DKIM verification for `RESEND_FROM_EMAIL` before testing arbitrary external recipients.
-5. **Post-Deploy Verification**:
-   - Smoke-test `POST /api/ai/extract-workloads`, `POST /api/reports`, `POST /api/leads`, and `/api/reports/[publicId]/pdf`.
-   - Test a newly published `/reports/[publicId]` URL in an **incognito browser window** to verify public access without session cookies while private reports return `404`.
-   - Run mobile Lighthouse against live deployed `/`, `/optimizer`, and `/reports/[publicId]`.
+### Vercel Configuration & Post-Deploy Checklist
 
-### Live Links (Pending Completion)
+1. **Repository & Build**: Connected `miteshlohar2005/TokenWise-AI` on Vercel with `npm ci --legacy-peer-deps` and `npm run build` targeting domain `https://tokenwise-ai-phi.vercel.app/`.
+2. **Production Environment Variables**: Ensure `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SESSION_SECRET`, `NEXT_PUBLIC_APP_URL` (`https://tokenwise-ai-phi.vercel.app`), `APP_BASE_URL` (`https://tokenwise-ai-phi.vercel.app`), `GEMINI_API_KEY`, `GEMINI_MODEL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `RESEND_REPLY_TO_EMAIL` are configured cleanly in Vercel Project Settings.
+3. **Database Schema Verification**: Perform a read-only check that Supabase migrations `001`–`006` match table/constraint expectations rather than blindly reapplying existing migrations.
+4. **Resend Sending Domain**: Verify DNS TXT/DKIM records for `RESEND_FROM_EMAIL` before testing unrestricted external recipient delivery.
+5. **Post-Deploy Live Verification Remaining**:
+   - Smoke-test live endpoints (`POST /api/ai/extract-workloads`, `POST /api/reports`, `POST /api/leads`, `GET /api/reports/[publicId]/pdf`).
+   - Test a published `https://tokenwise-ai-phi.vercel.app/reports/[publicId]` URL in an **incognito browser window** to confirm public access without session cookies while unpublished IDs return `404`.
+   - Run mobile Lighthouse against live deployed `https://tokenwise-ai-phi.vercel.app/`, `/optimizer`, and `/reports/[publicId]`.
 
-- **Deployed URL**: `[Pending Vercel deployment]`
+### Live Links
+
+- **Deployed URL**: [https://tokenwise-ai-phi.vercel.app/](https://tokenwise-ai-phi.vercel.app/)
 - **Demo Video**: `[Pending walkthrough recording]`
 
 ---
@@ -536,7 +548,7 @@ Production deployment to **Vercel** is currently **pending**. Steps to deploy sa
 | Document | Focus | Status |
 |---|---|---|
 | **[BUILD_LOG.md](./BUILD_LOG.md)** | **Credex Primary Review Doc — Genuine daily engineering diary (Days 1–3)** | Structured daily format; developer hours (`Dec 16–18`) & Days 4–6 (`Dec 19–21`) pending |
-| [README.md](./README.md) | Project overview, screenshots, architecture diagrams, setup & API reference | Complete (`Deployed URL` & `Demo Video` pending) |
+| [README.md](./README.md) | Project overview, screenshots, architecture diagrams, setup & API reference | Complete ([Live URL](https://tokenwise-ai-phi.vercel.app/) active; Demo Video pending) |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Technical architecture, security boundaries, DB & engine rules | Complete & synced |
 | [DEVLOG.md](./DEVLOG.md) | Chronological technical history across Git commits & Phases 0–5 | Complete & synced |
 | [RETRO.md](./RETRO.md) | Hardest bug, reversed decisions, prompt evolution, AI catches & self-rating | Evidence drafts complete; developer confirmation of subjective ratings pending |
@@ -554,7 +566,7 @@ Production deployment to **Vercel** is currently **pending**. Steps to deploy sa
 
 ## Current Limitations
 
-- **Deployment Pending**: Production hosting on Vercel, live public `/reports/[publicId]` Lighthouse audits, and real end-to-end incognito checks await deployment.
+- **Live Runtime Audits Pending**: The application is deployed on Vercel ([https://tokenwise-ai-phi.vercel.app/](https://tokenwise-ai-phi.vercel.app/)), while live production Lighthouse audits, unrestricted Resend delivery checks, remote schema confirmation for migrations `005`–`006`, and incognito public `/reports/[publicId]` checks have not yet been recorded.
 - **Official Pricing Boundaries**: `pricingRegistry` covers verified self-serve rates as of `2026-12-18`; DeepSeek (`2` active models) and Groq (`2` self-serve production GPT-OSS models) omit economical tiers rather than fabricating records, while Groq Llama Enterprise pricing requires vendor quotes.
 - **Illustrative Meterline Discount**: The modeled 20% committed-spend discount is an illustrative platform assumption and not a guaranteed provider discount.
 - **Automated Price Monitoring Inactive**: Price alert signups persist cleanly with verified token hashing, but no scheduled background cron job monitors live provider pricing pages yet.

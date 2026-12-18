@@ -140,15 +140,15 @@ AI coding models assisted in scaffolding UI components, generating regression te
 ## 12. Current Project Status (As of 2026-12-18)
 
 - **Codebase, Pricing Registry, Tests & Local Build**: Verified clean (`npm run lint` exit `0`, `npm run typecheck` exit `0`, `npm test` **31/31 files / 244/244 tests** exit `0`, `npm run build` exit `0`, `git diff --check` exit `0`, `.env.local` ignored and untracked).
-- **External Services & Artifacts**: Migrations `001`–`004` were live-verified on `2026-12-17`; migrations `005`–`006` were reported applied by the developer (remote schema verification remains pending); Vercel production deployment, Resend custom sender DNS, live published `/reports/[publicId]` Lighthouse, 3 genuine customer interviews (`CUSTOMER_CONVERSATIONS.md`), daily hours/Days 4–6 in `BUILD_LOG.md`, `RETRO.md` confirmation, 3 screenshots, and demo video remain pending manual completion.
+- **External Services & Artifacts**: Deployed on Vercel at `https://tokenwise-ai-phi.vercel.app/`. Migrations `001`–`004` were live-verified on `2026-12-17`; migrations `005`–`006` were reported applied by the developer (remote schema verification remains pending); Resend custom sender DNS, live deployed Lighthouse checks (including `/reports/[publicId]`), live production endpoint/email verification, 3 genuine customer interviews (`CUSTOMER_CONVERSATIONS.md`), daily hours/Days 4–6 in `BUILD_LOG.md`, `RETRO.md` confirmation, and demo video remain pending manual completion.
 
 ---
 
 ## 13. Remaining Deployment & Submission Tasks
 
 1. Verify remote schema readiness for [20240101_005_add_report_idempotency.sql](./supabase/migrations/20240101_005_add_report_idempotency.sql) and [20240101_006_subscription_delete_safety.sql](./supabase/migrations/20240101_006_subscription_delete_safety.sql) (previously reported applied by the developer; read-only verification against remote schema remains pending).
-2. Deploy to Vercel with all required environment variables (see `.env.example` / [FINAL_REPORT.md](./FINAL_REPORT.md)) and verify `RESEND_FROM_EMAIL` DNS records.
-3. Run Lighthouse against a live published `/reports/[publicId]` route on the deployed URL.
+2. Complete post-deploy live verification on [https://tokenwise-ai-phi.vercel.app/](https://tokenwise-ai-phi.vercel.app/) (`NEXT_PUBLIC_APP_URL` / `RESEND_FROM_EMAIL` DNS checks, API smoke tests, and incognito `/reports/[publicId]` tests).
+3. Run Lighthouse against live `https://tokenwise-ai-phi.vercel.app/`, `/optimizer`, and a published `/reports/[publicId]` route.
 4. Conduct and document 3 genuine customer interviews in [CUSTOMER_CONVERSATIONS.md](./CUSTOMER_CONVERSATIONS.md).
 5. Fill actual developer hours worked for `2026-12-16`–`2026-12-18` and record genuine daily diary entries for Days 4–6 (`2026-12-19` to `2026-12-21`) in [BUILD_LOG.md](./BUILD_LOG.md), author [RETRO.md](./RETRO.md), capture at least 3 README screenshots, record the demo video, and verify green remote GitHub Actions CI.
 

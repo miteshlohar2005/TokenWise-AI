@@ -273,10 +273,10 @@ This document outlines the phased roadmap for the TokenWise AI project, a compre
 - ⏳ Six genuine daily build-log entries — Days 1–3 structured in `BUILD_LOG.md` (hours pending developer entry); Days 4–6 (`Dec 19–21`) upcoming
 - ⏳ Three real customer conversations — Templates ready in `CUSTOMER_CONVERSATIONS.md`; real interviews pending
 - ✅ Public GitHub repository — https://github.com/miteshlohar2005/TokenWise-AI.git
-- ⏳ Live deployed application — Ready for Vercel deployment (manual deployment pending)
-- ⏳ Minimum three README screenshots — Pending capture
+- ✅ Live deployed application — Deployed on Vercel (`https://tokenwise-ai-phi.vercel.app/`); post-deploy API, Resend & Lighthouse checks pending
+- ✅ Minimum three README screenshots — 4 screenshots integrated (`docs/screenshots/*.png`)
 - ⏳ Demo video link — Pending recording
-- ✅ Lighthouse mobile targets locally verified (`next start --port 3005`): `/` (`90 Perf / 96 A11y / 96 BP`), `/optimizer` (`97 Perf / 100 A11y / 96 BP`); deployed public report audit pending live deployment
+- ✅ Lighthouse mobile targets locally verified (`next start --port 3005`): `/` (`90 Perf / 96 A11y / 96 BP`), `/optimizer` (`97 Perf / 100 A11y / 96 BP`); live Vercel Lighthouse audit pending
 
 ## Six-Day Development Schedule
 | Day | Date | Focus |
@@ -302,8 +302,8 @@ Implemented across the codebase and locally verified via automated test suites:
 
 ## Remaining External / Manual Steps (Post-Code)
 - Verify remote Supabase schema readiness for `supabase/migrations/20240101_005_add_report_idempotency.sql` and `20240101_006_subscription_delete_safety.sql` (reported applied by developer).
-- Configure verified `RESEND_FROM_EMAIL` sender domain and production environment variables on Vercel (`SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`, Supabase, Redis, Gemini, Resend).
-- Conduct 3 real customer conversations (`CUSTOMER_CONVERSATIONS.md`), complete `RETRO.md` ratings & `BUILD_LOG.md` hours + Days 4–6 (`Dec 19–21`), deploy to Vercel, capture README screenshots, record demo video, and verify live `/reports/[publicId]` once published.
+- Verify verified `RESEND_FROM_EMAIL` sender domain and post-deploy runtime behavior on `https://tokenwise-ai-phi.vercel.app/` (`SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`, Supabase, Redis, Gemini, Resend).
+- Conduct 3 real customer conversations (`CUSTOMER_CONVERSATIONS.md`), complete `RETRO.md` ratings & `BUILD_LOG.md` hours + Days 4–6 (`Dec 19–21`), record demo video, and verify live deployed Lighthouse scores (including `/reports/[publicId]`).
 
 ## Phase 5 — Production Readiness Repair & Hardening (2026-12-18)
 - **Pricing Registry Modernization (`src/lib/pricing/registry.ts`)**: Verified current official pricing across OpenAI (`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6-luna`), Anthropic (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` with 5-minute write surcharges), Google Gemini (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.1-flash-lite`), Mistral (`mistral-large-latest`, `mistral-small-latest`, `ministral-8b-latest`), DeepSeek (`deepseek-v4-pro`, `deepseek-flash`), Groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`), and Together AI (`Qwen/Qwen4-Max`, `deepseek-ai/DeepSeek-V4.1-Flash`, `Qwen/Qwen3.5-9B`) — **19 unique active verified models**, **0 duplicates**, and **17 historical/retired models** separated into `historicalModels`. Unmet 3-tier slots on DeepSeek and Groq documented without fabrication.

@@ -11,7 +11,7 @@ This document separates verified engineering and performance metrics (measured l
 - **Mobile Lighthouse Scores (`next start --port 3005`)**:
   - Landing page (`/`): Performance **90** (`FCP 0.9 s`, `LCP 0.9 s`, `TBT 400 ms`, `CLS 0`), Accessibility **96**, Best Practices **96**, SEO **100**.
   - Optimizer workspace (`/optimizer`): Performance **97** (`FCP 0.8 s`, `LCP 0.8 s`, `TBT 190 ms`, `CLS 0`), Accessibility **100**, Best Practices **96**, SEO **100**.
-  - Public report (`/reports/[publicId]`): Blocked pending deployed URL + published report audit.
+  - Public report (`/reports/[publicId]`): Not yet audited (live audit pending remote DB verification & published report on `https://tokenwise-ai-phi.vercel.app/`).
 
 ## Product, Growth & Revenue Metrics (Pending Live Launch)
 
