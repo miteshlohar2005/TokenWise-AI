@@ -15,13 +15,13 @@ vi.mock("@google/genai", () => ({
 }));
 
 describe("AI extraction schema normalization and Gemini JSON schema contract", () => {
-  it("normalizes GPT-4o Mini aliases, casing, and field labels to canonical registry IDs", () => {
+  it("normalizes active model display aliases, casing, and field labels to canonical registry IDs", () => {
     const parsed = aiExtractionResponseSchema.safeParse({
       workloads: [
         {
           provider: "OpenAI",
           providerStatus: { status: "PROVIDED", explanation: "Explicitly stated" },
-          model: "GPT-4o Mini",
+          model: "GPT-6.2 Sol",
           modelStatus: { status: "Provided", explanation: null },
           monthlyRequests: 250000,
           monthlyRequestsStatus: { status: "provided" },
@@ -46,7 +46,7 @@ describe("AI extraction schema normalization and Gemini JSON schema contract", (
 
     const workload = parsed.data.workloads[0];
     expect(workload.provider).toBe("openai");
-    expect(workload.model).toBe("gpt-4o-mini");
+    expect(workload.model).toBe("gpt-6.2-sol");
     expect(workload.taskType).toBe("code-generation");
     expect(workload.qualityRequirement).toBe("good-enough");
     expect(workload.providerStatus.status).toBe("provided");

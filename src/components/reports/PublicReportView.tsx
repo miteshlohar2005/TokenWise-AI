@@ -35,8 +35,10 @@ function toDisplayPortfolioResult(
     contextWindow: item.contextWindow,
     supportedTaskTypes: item.supportedTaskTypes as PricingRecord["supportedTaskTypes"],
     sourceUrl: item.sourceUrl,
+    availabilitySourceUrl: item.sourceUrl,
     verificationDate: item.verificationDate,
     verificationStatus: item.verificationStatus as PricingRecord["verificationStatus"],
+    availabilityStatus: "active",
     currency: "USD",
     pricingVersion: report.pricing_snapshot_version,
   });

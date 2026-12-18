@@ -536,3 +536,19 @@ The following pricing items remain flagged in `PRICING_SOURCES.md` as intentiona
 ### Verification Summary
 - Automated tests expanded cleanly across all 29 test files (including new `session-ownership`, `leads.route`, `email-service`, `public-reports-pdf-og`, `business-cta-and-price-alerts`, and `customer-journey-integration` suites).
 - Pending remote user action: apply migrations `005` and `006` in Supabase SQL Editor and configure verified `RESEND_FROM_EMAIL`, `SESSION_SECRET`, and `NEXT_PUBLIC_APP_URL` environment variables for live deployment.
+
+## Phase 5 Production Readiness Repair (2026-12-18)
+
+### Registry Modernization & Registry Integrity Fix
+- Reproduced both intentional failures in `__tests__/pricing/registry-integrity.test.ts` (Together AI duplicate `llama-3.1-70b` and mid-tier `mixtral-8x7b` placed in `flagship`).
+- Audited live official provider pricing pages (`platform.openai.com`, `platform.claude.com`, `ai.google.dev`, `docs.mistral.ai`, `api-docs.deepseek.com`, `groq.com`, `console.groq.com`, `docs.together.ai`) on `2026-12-18`.
+- Updated `src/lib/pricing/types.ts` and `src/lib/pricing/registry.ts` to **19 unique active verified models** across 7 providers, moved **17 historical/retired models** into `historicalModels`, added explicit `availabilityStatus`, `availabilitySourceUrl`, `minCacheablePrefixTokens`, `cacheStoragePricePerMillionPerHour`, `batchAndCachingCombinable`, and `longContextThresholdTokens` fields, and disclosed DeepSeek/Groq 2-model active tier limitations without inventing or duplicating entries.
+
+### Financial Engine, Integration & Vitest Repair
+- Synchronized `src/forms/cost-form.schema.ts`, `src/lib/ai/prompts.ts`, `src/lib/ai/extraction-schema.ts`, `src/components/optimizer/OptimizerWorkspace.tsx`, `src/components/optimizer/AIWorkloadIntake.tsx`, `src/components/landing/HeroPreview.tsx`, `src/components/reports/PublicReportView.tsx`, and `src/lib/reports/report-generation.ts` with active verified models while keeping legacy saved-draft recovery intact without silent model substitution.
+- Hardened `src/lib/cost-engine/optimizer.ts` for long-context tiered pricing (`resolvePricingForRequestLength`), per-model cache prefix thresholds (4,096 for Gemini implicit cache), explicit hourly storage-fee skips, `maxOutputTokens` validation, and Groq mutually exclusive batch/caching selection (`batchAndCachingCombinable: false`).
+- Migrated `vitest.config.mjs` to native `resolve: { tsconfigPaths: true }`, uninstalled `vite-tsconfig-paths`, registered `vitest.setup.ts` (`IS_REACT_ACT_ENVIRONMENT = true`), eliminated all React `act(...)` warnings cleanly, and expanded tests to **31 files / 244 tests passing** (`70.76%` statements).
+
+### Security, CI, UI & Lighthouse Performance Optimization
+- Added `Permissions-Policy: camera=(), microphone=(), geolocation=()` to `next.config.js`, `@media (prefers-reduced-motion: reduce)` to `src/styles/globals.css`, clear inactive-monitoring disclosure in `PriceAlertForm.tsx`, and corrected `.github/workflows/ci.yml` (`npm ci --legacy-peer-deps` + `npx next typegen`).
+- Split `AIWorkloadIntake` and post-calculation UI panels via `next/dynamic` and eliminated redundant mount re-renders in `OptimizerWorkspace.tsx`, improving live headless mobile Lighthouse scores on `/optimizer` from **81 -> 97 Performance** (100 Accessibility, 96 Best Practices) and `/` to **90 Performance** (96 Accessibility, 96 Best Practices).

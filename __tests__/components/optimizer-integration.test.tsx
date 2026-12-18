@@ -67,12 +67,12 @@ describe("Optimizer End-to-End UI Integration", () => {
     const calcBtnBefore = findButtonByText(container, "Calculate Savings");
     expect(calcBtnBefore.disabled).toBe(true);
 
-    // Configure the target test workload: OpenAI gpt-4o, 1,000,000 req, 2,000 in, 500 out, chat, good-enough, 40% prefix, 30% batch
+    // Configure the target test workload: OpenAI gpt-6.3-astra, 1,000,000 req, 2,000 in, 500 out, chat, good-enough, 40% prefix, 30% batch
     await act(async () => {
       setNativeValue(container.querySelector("#provider") as HTMLSelectElement, "openai");
     });
     await act(async () => {
-      setNativeValue(container.querySelector("#model") as HTMLSelectElement, "gpt-4o");
+      setNativeValue(container.querySelector("#model") as HTMLSelectElement, "gpt-6.3-astra");
       setNativeValue(
         container.querySelector("#monthlyRequests") as HTMLInputElement,
         "1000000"
@@ -115,9 +115,19 @@ describe("Optimizer End-to-End UI Integration", () => {
       calcBtnAfter.click();
     });
 
+    await act(async () => {
+      await vi.waitFor(
+        () => {
+          expect(container.textContent).toContain("Cost Optimization Results");
+          expect(container.textContent).toContain("Suitable Alternative Models");
+        },
+        { timeout: 5000 }
+      );
+    });
+
     const expectedWorkload: CostFormSchema = {
       provider: "openai",
-      model: "gpt-4o",
+      model: "gpt-6.3-astra",
       monthlyRequests: 1_000_000,
       averageInputTokens: 2000,
       averageOutputTokens: 500,
@@ -137,7 +147,7 @@ describe("Optimizer End-to-End UI Integration", () => {
     expect(text).toContain(formatUsd(expectedResult.monthlySavings));
     expect(text).toContain("Monthly Cost Comparison");
     expect(text).toContain("Suitable Alternative Models");
-    expect(text).toContain("GPT-4o Mini");
+    expect(text).toContain(expectedResult.alternativeModels[0]?.displayName ?? "GPT-6.2 Sol");
     expect(text).toContain("Verified Pricing Sources");
     expect(text).toContain("Skipped Optimization Reasons");
   });
@@ -156,7 +166,14 @@ describe("Optimizer End-to-End UI Integration", () => {
       findButtonByText(container, "Calculate Savings").click();
     });
 
-    expect(container.textContent).toContain("Cost Optimization Results");
+    await act(async () => {
+      await vi.waitFor(
+        () => {
+          expect(container.textContent).toContain("Cost Optimization Results");
+        },
+        { timeout: 5000 }
+      );
+    });
     expect(container.textContent).toContain("Calculated across 1 workload.");
 
     // Duplicating a workload invalidates stale results
@@ -174,9 +191,18 @@ describe("Optimizer End-to-End UI Integration", () => {
       findButtonByText(container, "Calculate Savings").click();
     });
 
+    await act(async () => {
+      await vi.waitFor(
+        () => {
+          expect(container.textContent).toContain("Calculated across 2 workloads.");
+        },
+        { timeout: 5000 }
+      );
+    });
+
     const singleWorkload: CostFormSchema = {
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: "gpt-6.2-sol",
       monthlyRequests: 10000,
       averageInputTokens: 1200,
       averageOutputTokens: 400,
@@ -259,10 +285,10 @@ describe("Optimizer End-to-End UI Integration", () => {
     expect(cardModelSelect).not.toBeNull();
 
     await act(async () => {
-      setNativeValue(cardModelSelect, "gemini-1.5-flash");
+      setNativeValue(cardModelSelect, "gemini-3.8-flash");
     });
 
-    expect(container.textContent).toContain("gemini-1.5-flash");
+    expect(container.textContent).toContain("gemini-3.8-flash");
     expect(container.textContent).not.toContain("not supported in the verified pricing registry");
     expect(findButtonByText(container, "Calculate Savings").disabled).toBe(false);
   });

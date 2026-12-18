@@ -30,7 +30,7 @@ vi.mock("../../../src/lib/cost-engine/optimizer", () => ({
 
 const sampleWorkload = {
   provider: "openai",
-  model: "gpt-4o-mini",
+  model: "gpt-6.2-sol",
   monthlyRequests: 100000,
   averageInputTokens: 1000,
   averageOutputTokens: 500,
@@ -120,7 +120,7 @@ describe("Report Generation Service", () => {
     it("should generate report with multiple workloads", async () => {
       const workloads = [
         sampleWorkload,
-        { ...sampleWorkload, model: "gpt-3.5-turbo", monthlyRequests: 50000 },
+        { ...sampleWorkload, model: "gpt-6-luna", monthlyRequests: 50000 },
       ];
 
       const multiWorkloadResult = {
@@ -206,7 +206,7 @@ describe("Report Generation Service", () => {
     });
 
     it("should reject workload with model/provider mismatch", async () => {
-      const invalidWorkload = { ...sampleWorkload, provider: "anthropic", model: "gpt-4o" };
+      const invalidWorkload = { ...sampleWorkload, provider: "anthropic", model: "gpt-6.3-astra" };
       await expect(
         generateReport({ workloads: [invalidWorkload] })
       ).rejects.toThrow("does not belong to provider");
@@ -305,9 +305,9 @@ describe("Report Generation Service", () => {
 
       expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          pricing_snapshot_version: "2026-06-15",
+          pricing_snapshot_version: "2026-12-18",
           pricing_snapshot: expect.objectContaining({
-            registryVersion: "2026-06-15",
+            registryVersion: "2026-12-18",
           }),
         })
       );
@@ -338,7 +338,7 @@ describe("Report Generation Service", () => {
         .mockResolvedValueOnce(mockReport2);
 
       const result1 = await generateReport({ workloads: [sampleWorkload] });
-      const result2 = await generateReport({ workloads: [{ ...sampleWorkload, model: "gpt-3.5-turbo" }] });
+      const result2 = await generateReport({ workloads: [{ ...sampleWorkload, model: "gpt-6-luna" }] });
 
       expect(result1.publicId).not.toBe(result2.publicId);
     });
@@ -391,7 +391,7 @@ describe("Report Generation Service", () => {
       const mockReport = { ...mockReportBase };
       mockCreate.mockResolvedValue(mockReport);
 
-      const result = await generateReport({ workloads: [{ ...sampleWorkload, model: "gpt-4o" }] });
+      const result = await generateReport({ workloads: [{ ...sampleWorkload, model: "gpt-6.3-astra" }] });
 
       // A new UUID is generated for the new workload
       expect(result.publicId).toBeDefined();

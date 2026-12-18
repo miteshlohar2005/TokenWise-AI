@@ -28,7 +28,7 @@ vi.mock("../../src/lib/security/session", () => ({
 const PUBLIC_ID = "22222222-2222-4222-8222-222222222222";
 const sampleWorkload = {
   provider: "openai" as const,
-  model: "gpt-4o" as const,
+  model: "gpt-6.3-astra" as const,
   monthlyRequests: 200_000,
   averageInputTokens: 3000,
   averageOutputTokens: 500,

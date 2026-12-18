@@ -35,7 +35,7 @@ Server Route Handlers (Next.js App Router API)
 | **Forms** | React Hook Form + Zod | Form validation synchronized with `pricingRegistry` |
 | **AI Extraction** | `@google/genai` (server-side only) | Optional structured JSON extraction for natural-language workload descriptions |
 | **Rate Limit & Budget** | Upstash Redis REST / `ioredis` adapter with Lua `EVAL` | Atomic sliding/fixed-window rate limiting and `$5`/UTC-day spend enforcement |
-| **Testing** | Vitest + `jsdom` | Deterministic unit, integration, and security regression tests |
+| **Testing** | Vitest 5 + `jsdom` (`tsconfigPaths: true`, `vitest.setup.ts`) | 244 deterministic tests across 31 suites (zero `act`/deprecation warnings) |
 | **Persistence** | `localStorage` | Client-side workload draft persistence (`tokenwise-ai:workload-draft:v1`) |
 
 ## 3. Directory Structure
@@ -138,5 +138,10 @@ TokenWise AI/
 - Both Redis readiness (`isRedisAvailable`), rate limiting, and budget checks **fail closed** when Redis is unconfigured, unreachable, or returns errors (`HTTP 503` with manual-entry fallback).
 
 ### 4.4 Deterministic Cost Engine & Exact Cent Reconciliation
-- `src/lib/cost-engine/optimizer.ts` computes intermediate values in full floating-point precision, applies model substitution, non-overlapping batch processing, prompt caching (`>= 1,024` prefix tokens/req, verified cache read, and known write rates), and the separate 20% Meterline committed discount.
+- `src/lib/cost-engine/optimizer.ts` computes intermediate values in full floating-point precision, applies model substitution, non-overlapping batch processing, verified prompt caching (explicit `minCacheablePrefixTokens` check, `cache-write-required` write fees, `cacheStoragePricePerMillionPerHour` exclusion, and `longContextThresholdTokens` tier resolution), and the separate 20% Meterline committed discount (`batchAndCachingCombinable: false` disables simultaneous batch+caching stacking on Groq).
+- Active alternative recommendations filter strictly for `availabilityStatus === "active"`, `verificationStatus === "verified"`, `supportedTaskTypes` task suitability, quality floor compatibility, and context/output capacity.
 - Displayed monthly savings and incremental breakdown attribution use largest-remainder integer-cent allocation (`allocateCentsExactly`) so `modelSubstitution + promptCaching + batchProcessing + meterlineDiscount` reconciles to exact displayed `monthlySavings` with zero one-cent rounding drift.
+
+### 4.7 Performance & Accessibility Hardening (Phase 5)
+- `OptimizerWorkspace.tsx` defers `AIWorkloadIntake` via `next/dynamic` (`ssr: false`) and uses `isHydratedRef`/`workloadsRef` so empty-storage visits avoid extra mount re-renders; `CalculateSavingsPanel.tsx` dynamically imports post-calculation modules (`ResultsDashboard`, `LeadCaptureForm`, `PriceAlertForm`, `ShareReportActions`, and `optimizePortfolio`), raising mobile Lighthouse scores on `/optimizer` to 97 Performance / 100 Accessibility / 96 Best Practices.
+- `next.config.js` includes `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `src/styles/globals.css` adds `@media (prefers-reduced-motion: reduce)`.

@@ -144,8 +144,9 @@ export function PriceAlertForm({
         </h4>
       </div>
       <p className="text-xs text-muted leading-relaxed">
-        Receive alerts when verified official token rates change for the models in your stack.
-        Every confirmation includes a one-click unsubscribe control.
+        Store preferences for verified official token rate updates on the models in your stack.
+        Subscriptions are saved securely (with one-click unsubscribe support); automated scheduled
+        monitoring is not yet active until background jobs are enabled.
       </p>
 
       <FormField id={`alert-email-${compact ? "compact" : "full"}`} label="Email address" required error={emailError}>

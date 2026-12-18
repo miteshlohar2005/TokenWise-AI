@@ -22,6 +22,23 @@ function findButton(container: HTMLElement, label: string): HTMLButtonElement {
   return btn;
 }
 
+async function waitForUi(assertion: () => void, timeoutMs = 5000): Promise<void> {
+  const start = Date.now();
+  while (true) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    try {
+      assertion();
+      return;
+    } catch (error) {
+      if (Date.now() - start >= timeoutMs) {
+        throw error;
+      }
+    }
+  }
+}
+
 describe("Complete Customer Journey UI Integration", () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
@@ -46,7 +63,7 @@ describe("Complete Customer Journey UI Integration", () => {
 
   const sampleWorkload: CostFormSchema = {
     provider: "openai",
-    model: "gpt-4o",
+    model: "gpt-6.3-astra",
     monthlyRequests: 500_000,
     averageInputTokens: 3_000,
     averageOutputTokens: 500,
@@ -107,7 +124,10 @@ describe("Complete Customer Journey UI Integration", () => {
     await act(async () => {
       findButton(container!, "Calculate Savings").click();
     });
-    expect(container?.textContent).toContain("Cost Optimization Results");
+    await waitForUi(() => {
+      expect(container?.textContent).toContain("Cost Optimization Results");
+      expect(container?.querySelector("#lead-marketing-consent")).not.toBeNull();
+    });
 
     // Marketing consent defaults unchecked
     const marketingCheckbox = container?.querySelector("#lead-marketing-consent") as HTMLInputElement;
@@ -118,7 +138,10 @@ describe("Complete Customer Journey UI Integration", () => {
     await act(async () => {
       findButton(container!, "Save Report").click();
     });
-    expect(container?.textContent).toContain("Private report saved successfully");
+    await waitForUi(() => {
+      expect(container?.textContent).toContain("Private report saved successfully");
+      expect(container?.textContent).toContain("Publish Public Link");
+    });
 
     // Download PDF link appears immediately for owner session
     const pdfLink = Array.from(container!.querySelectorAll("a")).find((a) =>

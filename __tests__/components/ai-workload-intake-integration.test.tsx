@@ -71,6 +71,15 @@ describe("AIWorkloadIntake Integration in OptimizerWorkspace", () => {
       aiBtn.click();
     });
 
+    await act(async () => {
+      await vi.waitFor(
+        () => {
+          expect(container.querySelector("#ai-description")).not.toBeNull();
+        },
+        { timeout: 5000 }
+      );
+    });
+
     const textarea = container.querySelector("#ai-description") as HTMLTextAreaElement;
     expect(textarea).not.toBeNull();
     expect(container.textContent).toContain("0/4000 characters");
@@ -96,7 +105,7 @@ describe("AIWorkloadIntake Integration in OptimizerWorkspace", () => {
           {
             provider: "anthropic",
             providerStatus: { status: "provided" },
-            model: "claude-3-haiku-20240307",
+            model: "claude-haiku-5-5",
             modelStatus: { status: "provided" },
             monthlyRequests: 50000,
             monthlyRequestsStatus: { status: "provided" },
@@ -133,11 +142,20 @@ describe("AIWorkloadIntake Integration in OptimizerWorkspace", () => {
       findButtonByText(container, "Describe with AI").click();
     });
 
+    await act(async () => {
+      await vi.waitFor(
+        () => {
+          expect(container.querySelector("#ai-description")).not.toBeNull();
+        },
+        { timeout: 5000 }
+      );
+    });
+
     const textarea = container.querySelector("#ai-description") as HTMLTextAreaElement;
     await act(async () => {
       setNativeValue(
         textarea,
-        "We run Claude 3 Haiku for chat with 50,000 requests per month."
+        "We run Claude Haiku 5.5 for chat with 50,000 requests per month."
       );
     });
 
@@ -165,15 +183,15 @@ describe("AIWorkloadIntake Integration in OptimizerWorkspace", () => {
 
     // Existing workload preserved + new AI workload appended, saved in localStorage, no auto-calculation
     expect(container.textContent).toContain("Configured Workloads (2)");
-    expect(container.textContent).toContain("gpt-4o-mini");
-    expect(container.textContent).toContain("claude-3-haiku-20240307");
+    expect(container.textContent).toContain("gpt-6.2-sol");
+    expect(container.textContent).toContain("claude-haiku-5-5");
     expect(container.textContent).not.toContain("Cost Optimization Results");
 
     const persisted = JSON.parse(localStorage.getItem(WORKSPACE_STORAGE_KEY) || "{}");
     expect(persisted.workloads).toHaveLength(2);
     expect(persisted.workloads[1]).toMatchObject({
       provider: "anthropic",
-      model: "claude-3-haiku-20240307",
+      model: "claude-haiku-5-5",
       monthlyRequests: 50000,
     });
 
@@ -186,7 +204,7 @@ describe("AIWorkloadIntake Integration in OptimizerWorkspace", () => {
       root.render(<OptimizerWorkspace />);
     });
     expect(container.textContent).toContain("Configured Workloads (2)");
-    expect(container.textContent).toContain("claude-3-haiku-20240307");
+    expect(container.textContent).toContain("claude-haiku-5-5");
   });
 
   it("blocks invalid or unconfirmed AI workloads and supports error fallback", async () => {
@@ -234,6 +252,15 @@ describe("AIWorkloadIntake Integration in OptimizerWorkspace", () => {
 
     await act(async () => {
       findButtonByText(container, "Describe with AI").click();
+    });
+
+    await act(async () => {
+      await vi.waitFor(
+        () => {
+          expect(container.querySelector("#ai-description")).not.toBeNull();
+        },
+        { timeout: 5000 }
+      );
     });
 
     const textarea = container.querySelector("#ai-description") as HTMLTextAreaElement;

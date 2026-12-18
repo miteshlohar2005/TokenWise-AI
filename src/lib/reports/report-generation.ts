@@ -102,6 +102,7 @@ export interface PricingSnapshotModel {
   inputPricePerMillion: number;
   outputPricePerMillion: number;
   cachedInputPricePerMillion?: number;
+  cachedWritePricePerMillion?: number;
   batchInputPricePerMillion?: number;
   batchOutputPricePerMillion?: number;
   contextWindow: number;
@@ -157,17 +158,19 @@ function generateSnapshotIdentifier(snapshot: Omit<PricingSnapshot, "snapshotIde
  */
 function validateModelPricing(workloads: CostFormSchema[]): void {
   for (const workload of workloads) {
-    const pricing = pricingRegistry.getModel(workload.model);
-    if (!pricing) {
-      throw new Error(
-        `Verified pricing not available for model "${workload.model}" (${workload.provider})`
-      );
-    }
-    if (pricing.provider !== workload.provider) {
+    const exactMatch = pricingRegistry.getModel(workload.model, workload.provider);
+    if (exactMatch) continue;
+
+    const anyProviderMatch = pricingRegistry.getModel(workload.model);
+    if (anyProviderMatch && anyProviderMatch.provider !== workload.provider) {
       throw new Error(
         `Model "${workload.model}" does not belong to provider "${workload.provider}"`
       );
     }
+
+    throw new Error(
+      `Verified pricing not available for model "${workload.model}" (${workload.provider})`
+    );
   }
 }
 
@@ -218,7 +221,7 @@ function buildPricingSnapshot(
   const officialSources: Record<string, string> = {};
 
   for (const source of optimizationResult.pricingSources) {
-    const pricing = pricingRegistry.getModel(source.modelId);
+    const pricing = pricingRegistry.getModel(source.modelId, source.provider);
     if (pricing) {
       modelMap[pricing.modelId] = {
         modelId: pricing.modelId,
@@ -228,6 +231,7 @@ function buildPricingSnapshot(
         inputPricePerMillion: pricing.inputPricePerMillion,
         outputPricePerMillion: pricing.outputPricePerMillion,
         cachedInputPricePerMillion: pricing.cachedInputPricePerMillion,
+        cachedWritePricePerMillion: pricing.cachedWritePricePerMillion,
         batchInputPricePerMillion: pricing.batchInputPricePerMillion,
         batchOutputPricePerMillion: pricing.batchOutputPricePerMillion,
         contextWindow: pricing.contextWindow,
@@ -245,7 +249,7 @@ function buildPricingSnapshot(
   }
 
   const snapshotWithoutId: Omit<PricingSnapshot, "snapshotIdentifier"> = {
-    registryVersion: "2026-06-15",
+    registryVersion: "2026-12-18",
     models: modelMap,
     appliedAssumptions: {
       defaultCacheHitRate: 0.5,

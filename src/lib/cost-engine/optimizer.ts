@@ -15,6 +15,52 @@ export const DEFAULT_CACHE_HIT_RATE = 0.5;
 export const MIN_CACHEABLE_PREFIX_TOKENS = 1024;
 export const METERLINE_COMMITTED_DISCOUNT_RATE = 0.2;
 
+/**
+ * Applies long-context tier pricing (e.g. >272K on OpenAI GPT-6 or >100K on Claude Haiku 5.5)
+ * deterministically from verified registry thresholds before calculating workload costs.
+ */
+export function resolvePricingForRequestLength(
+  pricing: PricingRecord,
+  averageInputTokens: number
+): PricingRecord {
+  if (
+    pricing.longContextThresholdTokens !== undefined &&
+    averageInputTokens > pricing.longContextThresholdTokens &&
+    pricing.longContextInputPricePerMillion !== undefined &&
+    pricing.longContextOutputPricePerMillion !== undefined
+  ) {
+    const inputRatio =
+      pricing.inputPricePerMillion > 0
+        ? pricing.longContextInputPricePerMillion / pricing.inputPricePerMillion
+        : 1;
+    const outputRatio =
+      pricing.outputPricePerMillion > 0
+        ? pricing.longContextOutputPricePerMillion / pricing.outputPricePerMillion
+        : 1;
+
+    return {
+      ...pricing,
+      inputPricePerMillion: pricing.longContextInputPricePerMillion,
+      outputPricePerMillion: pricing.longContextOutputPricePerMillion,
+      cachedInputPricePerMillion:
+        pricing.longContextCachedInputPricePerMillion ?? pricing.cachedInputPricePerMillion,
+      cachedWritePricePerMillion:
+        pricing.cachedWritePricePerMillion !== undefined
+          ? pricing.cachedWritePricePerMillion * inputRatio
+          : undefined,
+      batchInputPricePerMillion:
+        pricing.batchInputPricePerMillion !== undefined
+          ? pricing.batchInputPricePerMillion * inputRatio
+          : undefined,
+      batchOutputPricePerMillion:
+        pricing.batchOutputPricePerMillion !== undefined
+          ? pricing.batchOutputPricePerMillion * outputRatio
+          : undefined,
+    };
+  }
+  return pricing;
+}
+
 export interface PromptCachingInput {
   monthlyRequests: number;
   averageInputTokens: number;
@@ -355,7 +401,10 @@ export function calculatePromptCachingCost({
     };
   }
 
-  if (prefixTokensPerRequest < MIN_CACHEABLE_PREFIX_TOKENS) {
+  if (
+    pricing.cacheStoragePricePerMillionPerHour !== undefined &&
+    pricing.cacheStoragePricePerMillionPerHour > 0
+  ) {
     return {
       applied: false,
       monthlyInputCostRaw: uncachedInputCostRaw,
@@ -365,7 +414,24 @@ export function calculatePromptCachingCost({
       cacheableTokens: 0,
       cacheHitTokens: 0,
       cacheMissPrefixTokens: 0,
-      skippedReason: `Prompt caching skipped: repeated prefix (${prefixTokensPerRequest} tokens/request) is below the ${MIN_CACHEABLE_PREFIX_TOKENS}-token minimum cacheable threshold.`,
+      skippedReason: `Prompt caching skipped for ${pricing.displayName}: hourly cache storage fee ($${pricing.cacheStoragePricePerMillionPerHour}/M/hr) requires explicit TTL duration.`,
+    };
+  }
+
+  const minPrefixThreshold =
+    pricing.minCacheablePrefixTokens ?? MIN_CACHEABLE_PREFIX_TOKENS;
+
+  if (prefixTokensPerRequest < minPrefixThreshold) {
+    return {
+      applied: false,
+      monthlyInputCostRaw: uncachedInputCostRaw,
+      uncachedInputCostRaw,
+      savingsRaw: 0,
+      prefixTokensPerRequest,
+      cacheableTokens: 0,
+      cacheHitTokens: 0,
+      cacheMissPrefixTokens: 0,
+      skippedReason: `Prompt caching skipped: repeated prefix (${prefixTokensPerRequest} tokens/request) is below the ${minPrefixThreshold}-token minimum cacheable threshold.`,
     };
   }
 
@@ -502,21 +568,31 @@ export function findAlternativeModels(
     workload.monthlyRequests,
     workload.averageOutputTokens
   );
+  const effectiveBaseline = resolvePricingForRequestLength(
+    currentPricing,
+    workload.averageInputTokens
+  );
   const baselineMonthlyCostRaw = calculateMonthlyCost({
     monthlyInputTokens,
     monthlyOutputTokens,
-    inputPricePerMillion: currentPricing.inputPricePerMillion,
-    outputPricePerMillion: currentPricing.outputPricePerMillion,
+    inputPricePerMillion: effectiveBaseline.inputPricePerMillion,
+    outputPricePerMillion: effectiveBaseline.outputPricePerMillion,
   });
 
   const seenModels = new Set<string>([currentPricing.modelId]);
   const candidates: Array<{ item: ModelRecommendationItem; rawCost: number; sameProvider: boolean }> =
     [];
 
-  for (const candidate of pricingRegistry.getAllModels()) {
-    if (seenModels.has(candidate.modelId)) continue;
-    seenModels.add(candidate.modelId);
+  for (const candidate of pricingRegistry.getActiveModels()) {
+    if (seenModels.has(`${candidate.provider}:${candidate.modelId}`)) continue;
+    seenModels.add(`${candidate.provider}:${candidate.modelId}`);
 
+    if (candidate.modelId === currentPricing.modelId && candidate.provider === currentPricing.provider) {
+      continue;
+    }
+    if (candidate.availabilityStatus !== "active" || candidate.verificationStatus !== "verified") {
+      continue;
+    }
     if (!isModelSuitableForTask(candidate, workload.taskType)) continue;
     if (
       willContextWindowBeExceeded(
@@ -527,15 +603,25 @@ export function findAlternativeModels(
     ) {
       continue;
     }
+    if (
+      candidate.maxOutputTokens !== undefined &&
+      workload.averageOutputTokens > candidate.maxOutputTokens
+    ) {
+      continue;
+    }
     if (!isTierAllowedForQuality(candidate.tier, workload.qualityRequirement)) {
       continue;
     }
 
+    const effectiveCandidate = resolvePricingForRequestLength(
+      candidate,
+      workload.averageInputTokens
+    );
     const candidateCostRaw = calculateMonthlyCost({
       monthlyInputTokens,
       monthlyOutputTokens,
-      inputPricePerMillion: candidate.inputPricePerMillion,
-      outputPricePerMillion: candidate.outputPricePerMillion,
+      inputPricePerMillion: effectiveCandidate.inputPricePerMillion,
+      outputPricePerMillion: effectiveCandidate.outputPricePerMillion,
     });
 
     if (candidateCostRaw >= baselineMonthlyCostRaw) {
@@ -554,9 +640,9 @@ export function findAlternativeModels(
         displayName: candidate.displayName,
         provider: candidate.provider,
         tier: candidate.tier,
-        inputPricePerMillion: candidate.inputPricePerMillion,
-        outputPricePerMillion: candidate.outputPricePerMillion,
-        cachedInputPricePerMillion: candidate.cachedInputPricePerMillion,
+        inputPricePerMillion: effectiveCandidate.inputPricePerMillion,
+        outputPricePerMillion: effectiveCandidate.outputPricePerMillion,
+        cachedInputPricePerMillion: effectiveCandidate.cachedInputPricePerMillion,
         contextWindow: candidate.contextWindow,
         supportedTaskTypes: candidate.supportedTaskTypes,
         estimatedMonthlyCost: roundToCents(candidateCostRaw),
@@ -584,12 +670,17 @@ export function optimizeWorkload(
   workload: CostFormSchema,
   workloadIndex = 0
 ): WorkloadOptimizationResult {
-  const currentPricing = pricingRegistry.getModel(workload.model);
-  if (!currentPricing) {
+  const currentPricingRaw = pricingRegistry.getModel(workload.model, workload.provider);
+  if (!currentPricingRaw) {
     throw new Error(
-      `Verified pricing is not available for model "${workload.model}" (${workload.provider}).`
+      `Verified active pricing is not available for model "${workload.model}" (${workload.provider}).`
     );
   }
+
+  const currentPricing = resolvePricingForRequestLength(
+    currentPricingRaw,
+    workload.averageInputTokens
+  );
 
   const totalRequestTokens = workload.averageInputTokens + workload.averageOutputTokens;
   if (
@@ -601,6 +692,15 @@ export function optimizeWorkload(
   ) {
     throw new Error(
       `Combined input + output tokens (${totalRequestTokens}) exceed ${currentPricing.displayName} context window of ${currentPricing.contextWindow.toLocaleString()} tokens.`
+    );
+  }
+
+  if (
+    currentPricing.maxOutputTokens !== undefined &&
+    workload.averageOutputTokens > currentPricing.maxOutputTokens
+  ) {
+    throw new Error(
+      `Average output tokens (${workload.averageOutputTokens}) exceed ${currentPricing.displayName} maximum output limit of ${currentPricing.maxOutputTokens.toLocaleString()} tokens.`
     );
   }
 
@@ -657,7 +757,13 @@ export function optimizeWorkload(
   };
 
   if (alternativeModels.length > 0) {
-    const topAlternative = pricingRegistry.getModel(alternativeModels[0].modelId);
+    const topAlternativeRaw = pricingRegistry.getModel(
+      alternativeModels[0].modelId,
+      alternativeModels[0].provider
+    );
+    const topAlternative = topAlternativeRaw
+      ? resolvePricingForRequestLength(topAlternativeRaw, workload.averageInputTokens)
+      : undefined;
     if (topAlternative) {
       const substitutedCostRaw = calculateMonthlyCost({
         monthlyInputTokens,
@@ -782,8 +888,12 @@ export function optimizeWorkload(
       routedCaching.applied
         ? routedCaching.prefixTokensPerRequest
         : (retainedCaching?.prefixTokensPerRequest ?? 0);
+    const batchExclusionNote =
+      batchApplied && optimizedPricing.batchAndCachingCombinable === false
+        ? " on the non-batch fraction only (provider prohibits combining batch and caching on the same requests)"
+        : "";
     recommendations.push(
-      `Enable prompt caching on ${workload.repeatedInputPrefix}% repeated prefix (${prefixTokens.toLocaleString()} tokens/req at 50% assumed hit rate).`
+      `Enable prompt caching on ${workload.repeatedInputPrefix}% repeated prefix (${prefixTokens.toLocaleString()} tokens/req at 50% assumed hit rate${batchExclusionNote}).`
     );
   } else if (routedCaching.skippedReason) {
     skippedReasons.push(routedCaching.skippedReason);
@@ -936,10 +1046,10 @@ export function optimizePortfolio(
   const assumptions = [
     "Intermediate calculations preserve full floating-point precision; displayed monthly savings use largest-remainder cent reconciliation so attribution rows equal total savings.",
     "Intelligent routing applies an 80/20 split to complex tasks (code generation, RAG, agentic) at good-enough quality: 80% routed to the top cheaper alternative, 20% retained on the baseline model.",
-    "Prompt caching requires >= 1,024 prefix tokens/request, verified cache-read support, and known cache-write pricing when required; hit rate defaults to 50%.",
-    "Batch optimization applies only when verified batch input and output pricing exist in the registry.",
-    "Optimization levers apply sequentially without double-counting: model substitution or 80/20 routing first, then non-overlapping batch and prompt caching.",
-    "Meterline 20% committed-capacity discount is modeled separately from verified provider rates.",
+    "Prompt caching follows provider-specific rules: minimum prefix threshold per model (4,096 tokens on active Gemini models, 1,024 tokens on OpenAI/Anthropic/DeepSeek/Groq, 64 tokens on Mistral Large 4), Anthropic 5m cache-write overhead (1.25x), zero extra storage fees unless explicit TTL applies, and a default 50% hit assumption.",
+    "Long-context tiered pricing (e.g., >272K input tokens on OpenAI GPT-6 models and >100K input tokens on Claude Haiku 5.5) automatically switches to documented long-context rates.",
+    "Batch optimization applies only when verified batch input and output pricing exist in the registry, and caching applies solely to non-batch requests so discounts are never double-counted or illegally combined.",
+    "Assumed Meterline 20% committed-capacity discount is an illustrative modeled business assumption displayed separately from verified provider rates.",
   ];
 
   return {

@@ -52,7 +52,7 @@ interface EditableAIWorkload {
 }
 
 const EXAMPLE_DESCRIPTION =
-  "We run two workloads on OpenAI: a customer support chat on gpt-4o with 250,000 requests/month averaging 1,500 input tokens and 400 output tokens (about 40% repeated system prompt), plus nightly summarisation on gpt-4o-mini with 50,000 requests/month, 2,000 input tokens, 300 output tokens, and 80% batch-eligible.";
+  "We run two workloads on OpenAI: a customer support chat on gpt-6.2-sol with 250,000 requests/month averaging 1,500 input tokens and 400 output tokens (about 40% repeated system prompt), plus nightly summarisation on gpt-6-luna with 50,000 requests/month, 2,000 input tokens, 300 output tokens, and 80% batch-eligible.";
 
 const SUPPORTED_PROVIDERS = [
   "openai",

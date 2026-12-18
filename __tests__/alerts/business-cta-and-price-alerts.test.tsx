@@ -192,16 +192,16 @@ describe("Business CTA Thresholds, Price Alerts & Secure Unsubscribe", () => {
       );
       const { pricingRegistry } = await import("../../src/lib/pricing/registry");
 
-      const gpt4o = pricingRegistry.getModel("gpt-4o")!;
-      const prev = { "gpt-4o": { ...gpt4o, inputPricePerMillion: 5.0 } };
-      const curr = { "gpt-4o": gpt4o };
+      const gpt62Sol = pricingRegistry.getModel("gpt-6.2-sol", "openai")!;
+      const prev = { "gpt-6.2-sol": { ...gpt62Sol, inputPricePerMillion: 5.0 } };
+      const curr = { "gpt-6.2-sol": gpt62Sol };
 
       const changes = comparePricingSnapshotsForAlerts(prev, curr, {
         providers: ["openai"],
       });
       expect(changes).toHaveLength(1);
       expect(changes[0].direction).toBe("decreased");
-      expect(changes[0].currentInputPricePerMillion).toBe(gpt4o.inputPricePerMillion);
+      expect(changes[0].currentInputPricePerMillion).toBe(gpt62Sol.inputPricePerMillion);
     });
   });
 

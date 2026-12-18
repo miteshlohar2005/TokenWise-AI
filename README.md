@@ -2,7 +2,7 @@
 
 ## Overview
 
-TokenWise AI is a developer-focused LLM Cost Optimizer web application built with Next.js App Router, TypeScript, Tailwind CSS v4, Zod, and a deterministic financial optimization engine. Users can configure AI workloads manually or describe them in natural language (`Describe with AI`), review extracted parameters with explicit `Provided`, `Inferred`, and `Missing` indicators, and compute deterministic cost savings across 20 verified models from 7 providers.
+TokenWise AI is a developer-focused LLM Cost Optimizer web application built with Next.js App Router, TypeScript, Tailwind CSS v4, Zod, and a deterministic financial optimization engine. Users can configure AI workloads manually or describe them in natural language (`Describe with AI`), review extracted parameters with explicit `Provided`, `Inferred`, and `Missing` indicators, and compute deterministic cost savings across 19 active verified models from 7 provider groups (with 17 historical/retired models archived separately).
 
 ## Architecture & Tech Stack
 
@@ -15,7 +15,7 @@ TokenWise AI is a developer-focused LLM Cost Optimizer web application built wit
 | Forms & Validation | React Hook Form + Zod (`src/forms/cost-form.schema.ts` synced with `pricingRegistry`) |
 | AI Intake (Optional) | `@google/genai` server-side structured extraction (`POST /api/ai/extract-workloads`) |
 | Rate Limit & Spend Cap | Upstash Redis REST / `ioredis` adapter with atomic Lua `EVAL` enforcement |
-| Testing | Vitest + `jsdom` / `node` | Unit, security, cost-engine, PDF, Open Graph & UI integration tests |
+| Testing | Vitest 5 (`tsconfigPaths: true`, `vitest.setup.ts`, `jsdom`) | 244 deterministic tests across 31 test files |
 | Client Persistence | `localStorage` (`tokenwise-ai:workload-draft:v1`) |
 
 ## Quick Start
@@ -32,6 +32,7 @@ npm install
 
 # 2. Copy environment template
 cp .env.example .env.local
+# Recommend `npm ci --legacy-peer-deps` on clean installs while `@testing-library/dom` is omitted
 
 # 3. Optional for "Describe with AI": add GEMINI_API_KEY, GEMINI_MODEL,
 #    UPSTASH_REDIS_REST_URL, and UPSTASH_REDIS_REST_TOKEN to .env.local.
@@ -94,8 +95,10 @@ npm run dev
 - [ARCHITECTURE.md](./ARCHITECTURE.md)
 - [PRICING_SOURCES.md](./PRICING_SOURCES.md)
 - [PROMPTS.md](./PROMPTS.md)
+- [MODEL_TIERS.md](./MODEL_TIERS.md)
 - [TESTS.md](./TESTS.md)
 - [BUILD_LOG.md](./BUILD_LOG.md)
+- [FINAL_REPORT.md](./FINAL_REPORT.md)
 
 ## License
 

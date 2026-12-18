@@ -1,18 +1,17 @@
 import { defineConfig } from 'vitest/config'
-import tsconfigPaths from 'vite-tsconfig-paths'
 
 export default defineConfig({
+  resolve: {
+    tsconfigPaths: true,
+  },
   test: {
     globals: true,
     environment: 'jsdom',
+    setupFiles: ['./vitest.setup.ts'],
     coverage: {
       enabled: true,
       provider: 'v8',
       reportsDirectory: './coverage',
     },
-    resolver: 'vitest-relative-nodes/resolver',
   },
-  plugins: [
-    tsconfigPaths(),
-  ],
 })

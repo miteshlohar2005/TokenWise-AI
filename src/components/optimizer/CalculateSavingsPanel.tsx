@@ -12,14 +12,11 @@ import {
   Save,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { costFormSchemaWithValidation, type CostFormSchema } from "../../forms/cost-form.schema";
-import { optimizePortfolio, type PortfolioOptimizationResult } from "../../lib/cost-engine/optimizer";
-import { ResultsDashboard } from "../results/ResultsDashboard";
-import { LeadCaptureForm } from "../results/LeadCaptureForm";
-import { PriceAlertForm } from "../alerts/PriceAlertForm";
-import { ShareReportActions } from "../reports/ShareReportActions";
+import type { PortfolioOptimizationResult } from "../../lib/cost-engine/optimizer";
 import { Button } from "../ui/Button";
 import {
   clearPendingOperation,
@@ -27,6 +24,19 @@ import {
   generateServerOperationId,
   storePendingOperation,
 } from "../../lib/security/operation-ids";
+
+const ResultsDashboard = dynamic(
+  () => import("../results/ResultsDashboard").then((mod) => mod.ResultsDashboard)
+);
+const LeadCaptureForm = dynamic(
+  () => import("../results/LeadCaptureForm").then((mod) => mod.LeadCaptureForm)
+);
+const PriceAlertForm = dynamic(
+  () => import("../alerts/PriceAlertForm").then((mod) => mod.PriceAlertForm)
+);
+const ShareReportActions = dynamic(
+  () => import("../reports/ShareReportActions").then((mod) => mod.ShareReportActions)
+);
 
 export interface CalculateSavingsPanelProps {
   workloads: CostFormSchema[];
@@ -89,7 +99,7 @@ export function CalculateSavingsPanel({ workloads }: CalculateSavingsPanelProps)
     setPendingOperationId(existingPendingId);
   }, [validWorkloads, workloadsSignature]);
 
-  const handleCalculateSavings = () => {
+  const handleCalculateSavings = async () => {
     setError(null);
 
     if (workloads.length === 0) {
@@ -104,6 +114,7 @@ export function CalculateSavingsPanel({ workloads }: CalculateSavingsPanelProps)
 
     setIsCalculating(true);
     try {
+      const { optimizePortfolio } = await import("../../lib/cost-engine/optimizer");
       const portfolioResult = optimizePortfolio(validWorkloads);
       setResult(portfolioResult);
       setCalculatedSignature(workloadsSignature);

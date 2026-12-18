@@ -5,47 +5,49 @@ import {
   allocateCentsExactly,
   calculateBatchCost,
   calculatePromptCachingCost,
+  findAlternativeModels,
   optimizePortfolio,
   optimizeWorkload,
+  resolvePricingForRequestLength,
 } from "../../src/lib/cost-engine/optimizer";
 import { calculateMonthlyCost } from "../../src/lib/cost-engine/types";
 import { pricingRegistry } from "../../src/lib/pricing/registry";
 import type { PricingRecord } from "../../src/lib/pricing/types";
 
 describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
-  const gpt4o = pricingRegistry.getModel("gpt-4o")!;
-  const anthropicSonnet = pricingRegistry.getModel("claude-3-sonnet-20240229")!;
-  const mistralLarge = pricingRegistry.getModel("mistral-large-2402")!;
+  const gpt63Astra = pricingRegistry.getModel("gpt-6.3-astra", "openai")!;
+  const gpt62Sol = pricingRegistry.getModel("gpt-6.2-sol", "openai")!;
+  const anthropicSonnet55 = pricingRegistry.getModel("claude-sonnet-5-5", "anthropic")!;
+  const ministral8b = pricingRegistry.getModel("ministral-8b-latest", "mistral")!;
+  const deepseekV4Pro = pricingRegistry.getModel("deepseek-v4-pro", "deepseek")!;
+  const gemini4Hydrogen = pricingRegistry.getModel("gemini-4-hydrogen", "google-gemini")!;
+  const groqOss120b = pricingRegistry.getModel("openai/gpt-oss-120b", "groq")!;
 
   it("accounts for cache-write overhead when cachedWritePricePerMillion is configured", () => {
-    const modelWithCacheWrite: PricingRecord = {
-      ...gpt4o,
-      provider: "custom-cache",
-      inputPricePerMillion: 5.0,
-      cachedWritePricePerMillion: 6.25, // 1.25x $5.00 input rate
-      cachedInputPricePerMillion: 0.5,
-      pricingConditions: ["cache-read-available", "cache-write-required"],
-    };
-
+    // Claude Sonnet 5.5: $2.00/M input, $2.50/M 5m cache-write (1.25x), $0.10/M cache-read (0.05x)
+    // 1,000 req * 4,000 in = 4M tokens; 50% repeated = 2M prefix tokens:
+    // Non-prefix: 2M * $2.00/M = $4.00
+    // Cache hit (50% of 2M = 1M): 1M * $0.10/M = $0.10
+    // Cache write (50% of 2M = 1M): 1M * $2.50/M = $2.50
+    // Total = $6.60 vs Uncached 4M * $2.00/M = $8.00 => savings = $1.40
     const result = calculatePromptCachingCost({
       monthlyRequests: 1000,
       averageInputTokens: 4000,
-      repeatedInputPrefix: 50, // 2,000 tokens/req >= 1024
-      pricing: modelWithCacheWrite,
+      repeatedInputPrefix: 50,
+      pricing: anthropicSonnet55,
       cacheHitRate: 0.5,
     });
 
     expect(result.applied).toBe(true);
-    // 4M total input tokens: 2M non-prefix ($10.00), 1M cache-hit ($0.50), 1M cache-write ($6.25) => $16.75
-    // Uncached 4M tokens at $5.00/M = $20.00, net savings = $3.25 (not $4.50 from free cache writes)
-    expect(result.monthlyInputCostRaw).toBeCloseTo(16.75, 6);
-    expect(result.savingsRaw).toBeCloseTo(3.25, 6);
+    expect(result.monthlyInputCostRaw).toBeCloseTo(6.6, 6);
+    expect(result.savingsRaw).toBeCloseTo(1.4, 6);
   });
 
   it("skips caching when cache-write overhead exceeds cache-read savings", () => {
     const expensiveWriteModel: PricingRecord = {
-      ...gpt4o,
+      ...gpt62Sol,
       provider: "custom-cache",
+      inputPricePerMillion: 5.0,
       cachedWritePricePerMillion: 12.0,
       cachedInputPricePerMillion: 2.5,
       pricingConditions: ["cache-read-available", "cache-write-required"],
@@ -65,12 +67,15 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
   });
 
   it("does not assume free cache writes when required cache-write pricing is unknown", () => {
-    // Anthropic requires cache-write pricing and registry leaves cachedWritePricePerMillion undefined
+    const unknownWriteModel: PricingRecord = {
+      ...anthropicSonnet55,
+      cachedWritePricePerMillion: undefined,
+    };
     const result = calculatePromptCachingCost({
       monthlyRequests: 10000,
       averageInputTokens: 4000,
       repeatedInputPrefix: 50,
-      pricing: anthropicSonnet,
+      pricing: unknownWriteModel,
       cacheHitRate: 0.5,
     });
 
@@ -80,29 +85,55 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
     expect(result.skippedReason).toContain("required cache-write pricing is unknown");
   });
 
-  it("enforces minimum cacheable token threshold even with high repeated-prefix percentage", () => {
-    // 2,000 tokens * 40% = 800 tokens/req < 1,024 minimum cacheable prefix threshold
-    const result = calculatePromptCachingCost({
+  it("enforces model-specific minimum cacheable token thresholds (1,024 vs Gemini 4,096)", () => {
+    // 2,000 tokens * 40% = 800 tokens/req < 1,024 OpenAI threshold
+    const openAiShort = calculatePromptCachingCost({
       monthlyRequests: 1_000_000,
       averageInputTokens: 2000,
       repeatedInputPrefix: 40,
-      pricing: gpt4o,
+      pricing: gpt63Astra,
     });
 
-    expect(result.prefixTokensPerRequest).toBe(800);
-    expect(result.prefixTokensPerRequest).toBeLessThan(MIN_CACHEABLE_PREFIX_TOKENS);
+    expect(openAiShort.prefixTokensPerRequest).toBe(800);
+    expect(openAiShort.prefixTokensPerRequest).toBeLessThan(MIN_CACHEABLE_PREFIX_TOKENS);
+    expect(openAiShort.applied).toBe(false);
+    expect(openAiShort.skippedReason).toContain("minimum cacheable threshold");
+
+    // 4,000 tokens * 50% = 2,000 tokens/req >= 1,024 BUT < 4,096 Gemini 4 minimum
+    const geminiShort = calculatePromptCachingCost({
+      monthlyRequests: 100_000,
+      averageInputTokens: 4000,
+      repeatedInputPrefix: 50,
+      pricing: gemini4Hydrogen,
+    });
+    expect(geminiShort.prefixTokensPerRequest).toBe(2000);
+    expect(geminiShort.applied).toBe(false);
+    expect(geminiShort.skippedReason).toContain("4096-token minimum");
+  });
+
+  it("skips prompt caching when hourly TTL storage charges require unknown TTL hours", () => {
+    const storageModel: PricingRecord = {
+      ...gemini4Hydrogen,
+      cacheStoragePricePerMillionPerHour: 1.0,
+    };
+
+    const result = calculatePromptCachingCost({
+      monthlyRequests: 10_000,
+      averageInputTokens: 10_000,
+      repeatedInputPrefix: 50,
+      pricing: storageModel,
+    });
     expect(result.applied).toBe(false);
-    expect(result.savingsRaw).toBe(0);
-    expect(result.skippedReason).toContain("minimum cacheable threshold");
+    expect(result.skippedReason).toContain("hourly cache storage fee");
   });
 
   it("skips prompt caching on models without verified cache-read support", () => {
-    // Mistral Large has pricingConditions: [] in registry
+    // Ministral 3 8B has pricingConditions: [] in registry
     const result = calculatePromptCachingCost({
       monthlyRequests: 10000,
       averageInputTokens: 4000,
       repeatedInputPrefix: 50,
-      pricing: mistralLarge,
+      pricing: ministral8b,
     });
 
     expect(result.applied).toBe(false);
@@ -110,35 +141,26 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
     expect(result.skippedReason).toContain("not supported or verified");
   });
 
-  it("applies configurable cache-hit assumptions when prefix meets threshold", () => {
-    const lowHit = calculatePromptCachingCost({
-      monthlyRequests: 10000,
-      averageInputTokens: 4000,
-      repeatedInputPrefix: 50, // 2,000 prefix tokens/req >= 1024
-      pricing: gpt4o,
-      cacheHitRate: 0.25,
-    });
-    const highHit = calculatePromptCachingCost({
-      monthlyRequests: 10000,
-      averageInputTokens: 4000,
-      repeatedInputPrefix: 50,
-      pricing: gpt4o,
-      cacheHitRate: 0.8,
-    });
+  it("applies long-context tiered pricing accurately past documented thresholds", () => {
+    const shortContext = resolvePricingForRequestLength(gpt62Sol, 50_000);
+    expect(shortContext.inputPricePerMillion).toBe(2.0);
+    expect(shortContext.outputPricePerMillion).toBe(10.0);
 
-    expect(lowHit.applied).toBe(true);
-    expect(highHit.applied).toBe(true);
-    expect(highHit.savingsRaw).toBeGreaterThan(lowHit.savingsRaw);
+    const longContext = resolvePricingForRequestLength(gpt62Sol, 300_000);
+    expect(longContext.inputPricePerMillion).toBe(4.0);
+    expect(longContext.outputPricePerMillion).toBe(15.0);
+    expect(longContext.cachedInputPricePerMillion).toBe(0.2);
   });
 
   it("preserves fractional monetary precision across intermediate portfolio aggregation", () => {
-    // Each workload costs $0.004/month raw (< $0.01), which would round to $0.00 if rounded early
+    // GPT-6.2 Sol ($2.00/M in, $10.00/M out):
+    // 100 req * (10 in + 2 out) = 1,000 in ($0.002) + 200 out ($0.002) = $0.004 raw/month
     const smallWorkload: CostFormSchema = {
       provider: "openai",
-      model: "gpt-4o",
+      model: "gpt-6.2-sol",
       monthlyRequests: 100,
-      averageInputTokens: 8,
-      averageOutputTokens: 2, // 800 in ($0.002) + 200 out ($0.002) = $0.004 raw/month at live $2.50/$10.00
+      averageInputTokens: 10,
+      averageOutputTokens: 2,
       taskType: "chat",
       qualityRequirement: "frontier",
       repeatedInputPrefix: 0,
@@ -156,11 +178,12 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
   });
 
   it("skips batch optimization without fake 50% fallback when batch pricing is unsupported", () => {
+    // DeepSeek V4 Pro does not expose Batch API rates
     const batchResult = calculateBatchCost({
       monthlyInputTokens: 2_000_000_000,
       monthlyOutputTokens: 500_000_000,
       batchEligibleRequests: 30,
-      pricing: mistralLarge,
+      pricing: deepseekV4Pro,
     });
 
     expect(batchResult.applied).toBe(false);
@@ -169,28 +192,30 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
       calculateMonthlyCost({
         monthlyInputTokens: 2_000_000_000,
         monthlyOutputTokens: 500_000_000,
-        inputPricePerMillion: mistralLarge.inputPricePerMillion,
-        outputPricePerMillion: mistralLarge.outputPricePerMillion,
+        inputPricePerMillion: deepseekV4Pro.inputPricePerMillion,
+        outputPricePerMillion: deepseekV4Pro.outputPricePerMillion,
       })
     );
     expect(batchResult.skippedReason).toContain("verified batch pricing is not configured");
   });
 
-  it("applies verified OpenAI Batch API 50% rates and production 80/20 intelligent routing without double counting", () => {
-    const gpt4oMini = pricingRegistry.getModel("gpt-4o-mini")!;
-    const batchVerified = calculateBatchCost({
-      monthlyInputTokens: 1_000_000,
-      monthlyOutputTokens: 500_000,
+  it("enforces mutually exclusive batch and caching segments on Groq and production 80/20 routing", () => {
+    const groqRun = optimizeWorkload({
+      provider: "groq",
+      model: groqOss120b.modelId,
+      monthlyRequests: 100_000,
+      averageInputTokens: 4000,
+      averageOutputTokens: 500,
+      taskType: "chat",
+      qualityRequirement: "frontier",
+      repeatedInputPrefix: 50,
       batchEligibleRequests: 40,
-      pricing: gpt4oMini,
     });
-    expect(batchVerified.applied).toBe(true);
-    expect(batchVerified.savingsRaw).toBeGreaterThan(0);
+    expect(groqRun.recommendations.some((r) => r.includes("prohibits combining batch and caching"))).toBe(true);
 
-    // Code generation with good-enough quality triggers 80/20 intelligent routing + batch + caching cleanly
     const routed = optimizeWorkload({
       provider: "openai",
-      model: "gpt-4o",
+      model: "gpt-6.3-astra",
       monthlyRequests: 100_000,
       averageInputTokens: 4000,
       averageOutputTokens: 500,
@@ -217,69 +242,38 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
     expect(totalAttributionCents).toBe(Math.round(portfolio.monthlySavings * 100));
   });
 
-  it("reconciles baseline, optimization levers, Meterline discount, and final optimized cost", () => {
-    const workload: CostFormSchema = {
-      provider: "openai",
-      model: "gpt-4o",
-      monthlyRequests: 1_000_000,
-      averageInputTokens: 4000, // 40% repeated = 1,600 tokens/req >= 1024
-      averageOutputTokens: 500,
-      taskType: "chat",
-      qualityRequirement: "good-enough",
-      repeatedInputPrefix: 40,
-      batchEligibleRequests: 30,
-    };
-
-    const result = optimizeWorkload(workload, 0);
-
-    // Raw lever reconciliation before Meterline
-    const rawBeforeMeterlineReconciled =
-      result.baselineMonthlyCostRaw -
-      result.breakdownRaw.modelSubstitution -
-      result.breakdownRaw.promptCaching -
-      result.breakdownRaw.batchProcessing;
-    expect(result.optimizedMonthlyCostBeforeMeterlineRaw).toBeCloseTo(
-      rawBeforeMeterlineReconciled,
-      8
+  it("never recommends retired or historical models as alternatives", () => {
+    const alts = findAlternativeModels(
+      {
+        provider: "openai",
+        model: "gpt-6.3-astra",
+        monthlyRequests: 50_000,
+        averageInputTokens: 1500,
+        averageOutputTokens: 400,
+        taskType: "chat",
+        qualityRequirement: "cheapest",
+        repeatedInputPrefix: 0,
+        batchEligibleRequests: 0,
+      },
+      gpt63Astra
     );
 
-    // Meterline 20% discount reconciliation
-    expect(result.meterlineDiscountMonthlyRaw).toBeCloseTo(
-      result.optimizedMonthlyCostBeforeMeterlineRaw * 0.2,
-      8
-    );
-    expect(result.optimizedMonthlyCostRaw).toBeCloseTo(
-      result.optimizedMonthlyCostBeforeMeterlineRaw - result.meterlineDiscountMonthlyRaw,
-      8
-    );
-
-    // Portfolio reconciliation
-    const portfolio = optimizePortfolio([workload]);
-    expect(portfolio.optimizedMonthlyCost).toBeCloseTo(
-      portfolio.optimizedMonthlyCostBeforeMeterline - portfolio.meterlineDiscountAmount,
-      1
-    );
-    expect(portfolio.monthlySavings).toBeCloseTo(
-      portfolio.currentMonthlyCost - portfolio.optimizedMonthlyCost,
-      1
-    );
+    const historicalIds = new Set(pricingRegistry.getHistoricalModels().map((m) => m.modelId));
+    expect(alts.length).toBeGreaterThan(0);
+    for (const alt of alts) {
+      expect(historicalIds.has(alt.modelId)).toBe(false);
+    }
   });
 
   it("eliminates one-cent discrepancies between incremental breakdown items and total displayed savings", () => {
-    // Reproduce exact sub-cent remainders summing to +1 cent ($10.006 + $2.003 = $12.009 -> $12.01)
     const allocated = allocateCentsExactly([10.006, 2.003, 0], 1201);
     expect(allocated).toEqual([1001, 200, 0]);
     expect(allocated.reduce((a, b) => a + b, 0)).toBe(1201);
 
-    // Zero-savings components never receive positive rounding adjustments
-    const zeroSafe = allocateCentsExactly([0.004, 0, 0], 1);
-    expect(zeroSafe).toEqual([1, 0, 0]);
-
-    // End-to-end fractional portfolio across odd token/request counts
     const fractionalPortfolio = optimizePortfolio([
       {
         provider: "openai",
-        model: "gpt-4o",
+        model: "gpt-6.3-astra",
         monthlyRequests: 13_333,
         averageInputTokens: 3_111,
         averageOutputTokens: 377,
@@ -290,7 +284,7 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
       },
       {
         provider: "anthropic",
-        model: "claude-3-sonnet-20240229",
+        model: "claude-sonnet-5-5",
         monthlyRequests: 7_777,
         averageInputTokens: 2_345,
         averageOutputTokens: 211,
@@ -303,26 +297,15 @@ describe("Prompt Caching, Batch, Precision & Reconciliation Regression", () => {
 
     const breakdownSumCents =
       Math.round(fractionalPortfolio.breakdown.modelSubstitution * 100) +
+      Math.round(fractionalPortfolio.breakdown.intelligentRouting * 100) +
       Math.round(fractionalPortfolio.breakdown.promptCaching * 100) +
       Math.round(fractionalPortfolio.breakdown.batchProcessing * 100) +
       Math.round(fractionalPortfolio.breakdown.meterlineDiscount * 100);
 
-    const beforeMeterlineSumCents =
-      Math.round(fractionalPortfolio.breakdown.modelSubstitution * 100) +
-      Math.round(fractionalPortfolio.breakdown.promptCaching * 100) +
-      Math.round(fractionalPortfolio.breakdown.batchProcessing * 100);
-
-    expect(beforeMeterlineSumCents).toBe(
-      Math.round(fractionalPortfolio.monthlySavingsBeforeMeterline * 100)
-    );
     expect(breakdownSumCents).toBe(Math.round(fractionalPortfolio.monthlySavings * 100));
     expect(
       Math.round(fractionalPortfolio.currentMonthlyCost * 100) -
         Math.round(fractionalPortfolio.optimizedMonthlyCost * 100)
     ).toBe(Math.round(fractionalPortfolio.monthlySavings * 100));
-    expect(
-      Math.round(fractionalPortfolio.optimizedMonthlyCostBeforeMeterline * 100) -
-        Math.round(fractionalPortfolio.meterlineDiscountAmount * 100)
-    ).toBe(Math.round(fractionalPortfolio.optimizedMonthlyCost * 100));
   });
 });

@@ -59,7 +59,7 @@ function normalizeModelIdentifier(value: unknown): string | null {
   }
 
   const lower = trimmed.toLowerCase();
-  for (const record of pricingRegistry.getAllModels()) {
+  for (const record of pricingRegistry.getActiveModels()) {
     if (
       record.modelId.toLowerCase() === lower ||
       record.displayName.toLowerCase() === lower

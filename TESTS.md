@@ -21,9 +21,10 @@ __tests__/
     optimizer-workspace.test.tsx                 # Workspace copy, provider/model sync, persistence, and reset flow (3 tests)
   cost-engine/
     batch-processing.test.ts                     # Batch eligibility and missing batch rate behavior (5 tests)
-    caching-regression.test.ts                   # Cache-write overhead, unknown write fees, 1,024-token min, precision, 80/20 routing, cent reconciliation (11 tests)
+    caching-regression.test.ts                   # Cache-write overhead, unknown write fees, min prefix, precision, 80/20 routing, cent reconciliation, Groq mutual exclusion (12 tests)
     caching.test.ts                              # Prompt caching calculations (3 tests)
     cost-calculation.test.ts                     # Token, cost-per-million, annual, rounding, suitability, context window (21 tests)
+    financial-reconciliation.test.ts             # Canonical financial ledger reconciliation & zero drift tests (25 tests)
     model-downgrade.test.ts                      # Quality-constrained downgrade logic (6 tests)
     routing.test.ts                              # Traffic split routing calculations (5 tests)
   forms/
@@ -34,8 +35,9 @@ __tests__/
       report-generation.test.ts                  # Report generation service: valid/invalid workloads, financial reconciliation, pricing snapshots, idempotency, DB failures (21 tests)
     storage.test.ts                              # Versioned localStorage draft persistence and corruption fallback (7 tests)
   pricing/
-    pricing-registry.test.ts                     # Provider groups, verification metadata, context window checks (5 tests)
+    pricing-registry.test.ts                     # Provider groups, active vs historical model lookups, verification metadata, context window checks (6 tests)
     registry-form-consistency.test.ts            # Schema/registry sync, retired model exclusion, saved-workload preservation (6 tests)
+    registry-integrity.test.ts                   # Strict provider/model uniqueness, correct tier assignments, zero duplicates (4 tests)
   reports/
     public-reports-pdf-og.test.ts                # Nested allowlist exclusion, publish ownership, 404 unpublished, pdf-lib PDF generation, metadata & OG PNG (4 tests)
   security/
@@ -73,11 +75,11 @@ npm run test:watch
 
 - **Schema & Validation**: `__tests__/forms/cost-form.test.ts` (25 tests)
 - **Storage & Persistence**: `__tests__/lib/storage.test.ts` (7 tests)
-- **Pricing Registry & Form Synchronization**: `__tests__/pricing/pricing-registry.test.ts` (5 tests) + `__tests__/pricing/registry-form-consistency.test.ts` (6 tests)
-- **Deterministic Cost Engine & Rounding Reconciliation**: `__tests__/cost-engine/*.test.ts` (50 tests across 6 files)
+- **Pricing Registry, Integrity & Form Synchronization**: `__tests__/pricing/*.test.ts` (16 tests across 3 files)
+- **Deterministic Cost Engine & Rounding Reconciliation**: `__tests__/cost-engine/*.test.ts` (77 tests across 7 files)
 - **AI Extraction Schema & Gemini Error Handling**: `__tests__/ai/extraction-schema-and-gemini.test.ts` (7 tests)
-- **Security, Atomic Budget & Rate Limiting**: `__tests__/security/ai-budget-and-rate-limit.test.ts` (7 tests)
-- **UI & End-to-End Optimizer Integration**: `__tests__/components/*.test.tsx` (10 tests across 3 files)
+- **Security, Atomic Budget, Ownership & Rate Limiting**: `__tests__/security/*.test.ts` (11 tests across 2 files)
+- **UI & End-to-End Optimizer Integration**: `__tests__/components/*.test.tsx` (12 tests across 4 files)
 - **Phase 4.1 Supabase Isolation, SQL Security & Repositories**: `__tests__/supabase/*.test.ts` (26 tests across 6 files)
-- **Phase 4.2 Report Generation & Persistence**: `__tests__/lib/reports/report-generation.test.ts` (21 tests) + `__tests__/api/reports.route.test.ts` (23 tests)
-- **Total**: **23 test files, 187 automated tests**
+- **Phase 4.2–4.8 Report Generation, Routes, Email, Alerts & Public Reports**: `__tests__/lib/` (23 tests), `__tests__/api/` (29 tests), `__tests__/alerts/` (7 tests), `__tests__/reports/` (4 tests)
+- **Total**: **31 test files, 244 automated tests passing** (Vitest 5 native `resolve.tsconfigPaths: true` + `vitest.setup.ts` with `IS_REACT_ACT_ENVIRONMENT = true`)

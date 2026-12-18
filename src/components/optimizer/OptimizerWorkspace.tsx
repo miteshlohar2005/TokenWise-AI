@@ -37,11 +37,23 @@ import {
   formatCompactNumber,
   formatCompactTokenCount,
 } from "../../lib/utils";
+import dynamic from "next/dynamic";
 import { Button } from "../ui/Button";
 import { FormField } from "../ui/FormField";
-import { AIWorkloadIntake } from "./AIWorkloadIntake";
 import { CalculateSavingsPanel } from "./CalculateSavingsPanel";
 import { WorkloadCard } from "./WorkloadCard";
+
+const AIWorkloadIntake = dynamic(
+  () => import("./AIWorkloadIntake").then((mod) => mod.AIWorkloadIntake),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-xl border border-border bg-background/60 p-6 text-xs text-muted">
+        Loading AI intake workspace…
+      </div>
+    ),
+  }
+);
 
 type PersistenceBadgeState =
   | { kind: "idle"; label: string }
@@ -77,15 +89,16 @@ const INPUT_ERROR_CLASS = "border-error focus:border-error focus:ring-error/20";
 
 export function OptimizerWorkspace() {
   const [workloads, setWorkloads] = useState<CostFormSchema[]>([]);
-  const [isHydrated, setIsHydrated] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [persistence, setPersistence] = useState<PersistenceBadgeState>({
     kind: "idle",
-    label: "Checking draft status…",
+    label: "Ready — saves automatically",
   });
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [inputMode, setInputMode] = useState<"manual" | "ai">("manual");
+  const isHydratedRef = useRef(false);
+  const workloadsRef = useRef<CostFormSchema[]>([]);
   const skipNextSaveRef = useRef(false);
 
   const defaultValues = useMemo(() => createDefaultWorkload(), []);
@@ -166,11 +179,14 @@ export function OptimizerWorkspace() {
     []
   );
 
+  workloadsRef.current = workloads;
+
   // Load persisted draft and workloads once on mount
   useEffect(() => {
     const loaded = loadWorkspaceState();
     if (loaded.status === "restored" && loaded.state) {
       skipNextSaveRef.current = true;
+      workloadsRef.current = loaded.state.workloads;
       setWorkloads(loaded.state.workloads);
       reset(loaded.state.draft);
       if (
@@ -198,28 +214,22 @@ export function OptimizerWorkspace() {
         kind: "unavailable",
         label: "Storage unavailable (session only)",
       });
-    } else {
-      setPersistence({
-        kind: "idle",
-        label: "Ready — saves automatically",
-      });
     }
-    setIsHydrated(true);
+    isHydratedRef.current = true;
   }, [reset, trigger]);
 
   // Persist when form fields change via user interaction
   useEffect(() => {
-    if (!isHydrated) return;
-
     const subscription = watch((values) => {
+      if (!isHydratedRef.current) return;
       if (skipNextSaveRef.current) {
         skipNextSaveRef.current = false;
         return;
       }
-      persistSnapshot(sanitizeDraft(values), workloads);
+      persistSnapshot(sanitizeDraft(values), workloadsRef.current);
     });
     return () => subscription.unsubscribe();
-  }, [isHydrated, watch, workloads, persistSnapshot, sanitizeDraft]);
+  }, [watch, persistSnapshot, sanitizeDraft]);
 
   // Close reset modal on Escape
   useEffect(() => {
@@ -316,7 +326,7 @@ export function OptimizerWorkspace() {
   const handleLoadSampleWorkload = () => {
     const sample: CostFormSchema = {
       provider: "openai",
-      model: "gpt-4o",
+      model: "gpt-6.3-astra",
       monthlyRequests: 250000,
       averageInputTokens: 1800,
       averageOutputTokens: 450,

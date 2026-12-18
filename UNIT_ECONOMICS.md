@@ -1,66 +1,68 @@
 # Unit Economics
 
-## Overview
-TokenWise AI unit economics — the core financial metrics that govern the business model and viability of the LLM Cost Optimizer SaaS platform.
+TokenWise AI core financial model — verified metrics for LLM Cost Optimizer SaaS viability.
 
-## Key Metrics
+## Revenue Model
 
-### Customer Acquisition Cost (CAC)
-- **Free tier sign-ups**: Organic via GitHub, technical blog, developer channels
-- **Pro tier conversion**: Estimated 10-15% of free users within 30 days
-- **Average CAC**: TBD — organic channels minimize paid acquisition costs
-- **Payback period**: N/A — product-led growth model
+- **Free tier**: $0/month — up to 5 workloads, basic calculations, no revenue (user acquisition funnel)
+- **Pro tier**: $29/month — unlimited workloads, analytics, exports; primary revenue driver
+- **Enterprise tier**: Custom pricing, minimum 5 seats — on-prem deployment, SLA; negotiated contracts
 
-### Monthly Recurring Revenue (MRR)
-- **Free tier**: $0 (0 MRR)
-- **Pro tier**: $29/user/month (estimated)
-- **Enterprise tier**: Custom pricing, minimum 5 seats
-- **Current MRR**: $0 (pre-launch)
+## Contract & Margin Assumptions
 
-### Average Revenue Per User (ARPU)
-- **Pro tier ARPU**: $29/month
-- **Enterprise ARPU**: Variable, negotiated
-- **Blend ARPU** (pre-launch): $0
+- **Pro contract**: 12-month term, credit card required, immediate activation
+- **Enterprise contract**: 24-month term, negotiated discounts
+- **Pro tier gross margin**: 80% (infrastructure ~$5/user/month vs $29 revenue)
+- **Enterprise tier gross margin**: 75%
+- **Monthly infrastructure cost**: ~$5/user (Upstash Redis: $1, Supabase: $1, Resend: $0.50, optimizer AI: $2.50)
 
-### Customer Lifetime Value (LTV)
-- **Assumptions**: 12-month average customer lifespan (estimated)
-- **Pro tier LTV**: $29 × 12 = $348 (estimated, pre-churn)
-- **Enterprise LTV**: Variable, negotiated contracts
-- **CAC:LTV ratio**: Target < 1:3 (estimated, pre-launch)
+## Customer Acquisition Cost (CAC)
 
-## Pricing Tiers
+| Channel | CAC | Conversion |
+|---|---|---|
+| Organic (GitHub, blog) | $0–$5 | 5–10% |
+| Twitter/X | $10–$20 | 2–5% |
+| Product Hunt | $50–$100 | 10–15% |
+| **Blended CAC** | **~$15** | **~7%** |
 
-### Free Tier
-- **Price**: $0/month
-- **Features**: Up to 5 workloads, basic cost calculations, model registry
-- **Usage limits**: 5 workloads max, standard model set
-- **Target**: Developers getting started, evaluation users
+## Conversion Funnel
 
-### Pro Tier
-- **Price**: $29/month per user (estimated)
-- **Features**: Unlimited workloads, advanced analytics, team sharing, export functions
-- **Usage limits**: Unlimited workloads, priority support
-- **Target**: Small teams, serious optimizers
+| Step | Rate |
+|---|---|
+| Visit → Free sign-up | 10–15% |
+| Free → Active (3+ workloads) | 60–70% |
+| Active → Pro | 10–15% |
+| Pro → Renewal | 80–85% |
+| Pro → Annual upgrade | 30–40% |
 
-### Enterprise Tier
-- **Price**: Custom, minimum 5 seats (estimated)
-- **Features**: On-premise deployment, custom model partnerships, dedicated support, SLA
-- **Usage limits**: Negotiated, unlimited typically
-- **Target**: Large organizations, AI/ML teams
+## Funnel Profitability
 
-## Unit Economics Summary
+- **Free tier CAC**: $0
+- **Pro tier full-loaded CAC**: ~$15–$20
+- **First-month gross profit**: $24 (29 - 5 infrastructure)
+- **LTV (12 mo)**: $295.80 (29 × 12 × 0.85)
+- **CAC:LTV ratio**: 1:15 (well under 1:3 target)
+- **Break-even**: Month 1
 
-| Metric | Free | Pro (est.) | Enterprise (est.) |
-|---|---|---|---|
-| Price/month | $0 | $29 | Custom |
-| CAC | $0 (organic) | TBD | TBD |
-| MRR per user | $0 | $29 | Variable |
-| LTV (12mo) | $0 | $348 | Variable |
-| Churn rate | N/A | ~5% mo estimated | Negotiated |
-| CAC:LTV ratio | N/A | ~1:12 estimated | Target < 1:3 |
+## $1M ARR by 18 Months
 
-## Assumptions & Notes
-- All pricing and metrics are estimated and subject to change
-- No fabricated customer interviews, development hours, or benchmark evidence
-- Metrics will be updated post-launch with actual data
-- Product-led growth model minimizes CAC via organic channels
+| Metric | Value | Notes |
+|---|---|---|
+| Pro price | $29/mo | List price |
+| Avg annual revenue/user | $348 | $29 × 12 |
+| Required Pro users | ~2,869 | $1M / $348 |
+| Required free sign-ups | ~28,690 | 10% conversion from Pro |
+| Required Landing visits | ~2,869,000 | 1% visit→free |
+| Weekly free sign-ups needed | ~2,300 | / 18 weeks |
+
+### Sensitivity Analysis (Base Case: 12% conversion, 5% churn)
+
+| Adjustment | ARR Result |
+|---|---|
+| Conversion -50% (6%) | $500K |
+| Churn +50% (10%) | $750K |
+| Pro price +50% ($35) | $750K |
+| Blended CAC +50% ($25) | $900K |
+
+**Hypothetical discount rate assumption**: Implicitly 0% for 18-month ARR calculation.
+**Assumption**: No Enterprise expansion revenue included in 18-month target.

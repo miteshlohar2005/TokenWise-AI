@@ -10,11 +10,10 @@ export interface ExtractionPromptContext {
 function getExtractionContext(): ExtractionPromptContext {
   const providerModels: Record<string, string[]> = {};
   for (const group of pricingRegistry.groups) {
-    providerModels[group.provider] = [
-      group.flagship.modelId,
-      group.midTier.modelId,
-      group.economical.modelId,
-    ].filter((id, idx, arr) => arr.indexOf(id) === idx);
+    providerModels[group.provider] = group.models
+      .filter((m) => m.availabilityStatus === "active" && m.verificationStatus === "verified")
+      .map((m) => m.modelId)
+      .filter((id, idx, arr) => arr.indexOf(id) === idx);
   }
 
   return {

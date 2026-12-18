@@ -58,22 +58,22 @@ describe("Model Downgrade Optimization", () => {
       ].filter((m): m is typeof openaiGroup.midTier => m.tier === "mid-tier")
 
       expect(alternatives.length).toBeGreaterThan(0)
-      // GPT-4o Mini should be cheaper
-      expect(openaiGroup.midTier.inputPricePerMillion).toBeLessThan(
-        openaiGroup.flagship.inputPricePerMillion
+      // GPT-6.2 Sol ($2/$10) should be cheaper than GPT-6.3 Astra ($8/$40)
+      expect(openaiGroup.midTier!.inputPricePerMillion).toBeLessThan(
+        openaiGroup.flagship!.inputPricePerMillion
       )
     })
 
-    it("should find economical alternative for GPT-4o with cheapest quality", () => {
+    it("should find economical alternative for flagship OpenAI model with cheapest quality", () => {
       const alternatives = [
         openaiGroup.midTier,
         openaiGroup.economical,
-      ].filter((m): m is typeof openaiGroup.economical => m.tier === "economical")
+      ].filter((m): m is NonNullable<typeof openaiGroup.economical> => m?.tier === "economical")
 
       expect(alternatives.length).toBeGreaterThan(0)
-      // GPT-3.5 Turbo should be cheapest
-      expect(openaiGroup.economical.inputPricePerMillion).toBeLessThan(
-        openaiGroup.midTier.inputPricePerMillion
+      // GPT-6 Luna ($0.10/$0.50) should be cheapest
+      expect(openaiGroup.economical!.inputPricePerMillion).toBeLessThan(
+        openaiGroup.midTier!.inputPricePerMillion
       )
     })
   })
@@ -82,7 +82,7 @@ describe("Model Downgrade Optimization", () => {
     it("should preserve task type suitability across downgrades", () => {
       const workload: CostFormSchema = {
         provider: "openai" as const,
-        model: "gpt-4o",
+        model: "gpt-6.3-astra",
         monthlyRequests: 100000,
         averageInputTokens: 1000,
         averageOutputTokens: 500,
@@ -92,20 +92,20 @@ describe("Model Downgrade Optimization", () => {
         batchEligibleRequests: 0,
       }
 
-      // GPT-4o should be suitable for chat
+      // GPT-6.3 Astra should be suitable for chat
       expect(
-        pricingRegistry.getModel(workload.model)?.supportedTaskTypes.includes(
+        pricingRegistry.getModel(workload.model, "openai")?.supportedTaskTypes.includes(
           workload.taskType
         )
       ).toBe(true)
 
-      // GPT-4o Mini should also be suitable for chat
-      const miniModel = pricingRegistry.getModel("gpt-4o-mini")
-      expect(miniModel?.supportedTaskTypes.includes("chat")).toBe(true)
+      // GPT-6.2 Sol should also be suitable for chat
+      const midModel = pricingRegistry.getModel("gpt-6.2-sol", "openai")
+      expect(midModel?.supportedTaskTypes.includes("chat")).toBe(true)
 
-      // GPT-3.5 Turbo should also be suitable for chat
-      const turboModel = pricingRegistry.getModel("gpt-3.5-turbo")
-      expect(turboModel?.supportedTaskTypes.includes("chat")).toBe(true)
+      // GPT-6 Luna should also be suitable for chat
+      const ecoModel = pricingRegistry.getModel("gpt-6-luna", "openai")
+      expect(ecoModel?.supportedTaskTypes.includes("chat")).toBe(true)
     })
 
     it("should not downgrade below suitable model for frontier quality", () => {
@@ -116,10 +116,10 @@ describe("Model Downgrade Optimization", () => {
   })
 
   describe("cost savings calculation", () => {
-    it("should calculate savings when downgrading GPT-4o to GPT-4o Mini", () => {
+    it("should calculate savings when downgrading GPT-6.3 Astra to GPT-6.2 Sol", () => {
       const workload: CostFormSchema = {
         provider: "openai" as const,
-        model: "gpt-4o",
+        model: "gpt-6.3-astra",
         monthlyRequests: 100000,
         averageInputTokens: 1000,
         averageOutputTokens: 500,

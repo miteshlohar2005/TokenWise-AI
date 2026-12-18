@@ -78,7 +78,7 @@ describe("OptimizerWorkspace UI Interactions & Draft Persistence", () => {
     await act(async () => {
       setNativeValue(providerSelect, "anthropic");
     });
-    expect(modelSelect.value).toBe("claude-3-haiku-20240307");
+    expect(modelSelect.value).toBe("claude-sonnet-5-5");
 
     const requestsInput = container.querySelector("#monthlyRequests") as HTMLInputElement;
     await act(async () => {

@@ -3,7 +3,7 @@ import { ArrowDownRight, Layers, ShieldCheck, Sparkles } from "lucide-react";
 const SAMPLE_WORKLOADS = [
   {
     name: "Customer Support Triage",
-    current: "OpenAI · gpt-4o",
+    current: "OpenAI · gpt-6.3-astra",
     lever: "Quality-constrained routing",
     monthlyRequests: "450,000 req/mo",
     baseline: "$1,420",
@@ -12,7 +12,7 @@ const SAMPLE_WORKLOADS = [
   },
   {
     name: "Document Summarisation",
-    current: "Anthropic · claude-3-sonnet",
+    current: "Anthropic · claude-sonnet-5-5",
     lever: "65% prefix + 40% batch",
     monthlyRequests: "180,000 req/mo",
     baseline: "$980",
@@ -21,7 +21,7 @@ const SAMPLE_WORKLOADS = [
   },
   {
     name: "RAG Knowledge Assistant",
-    current: "Google · gemini-1.5-pro",
+    current: "Google · gemini-4-hydrogen",
     lever: "Reusable system prompt cache",
     monthlyRequests: "320,000 req/mo",
     baseline: "$840",

@@ -7,7 +7,8 @@ const maxSafeInteger = Number.MAX_SAFE_INTEGER;
 function buildProviderModelsFromRegistry(): Record<string, string[]> {
   const result: Record<string, string[]> = {};
   for (const group of pricingRegistry.groups) {
-    const uniqueModelIds = [group.flagship, group.midTier, group.economical]
+    const uniqueModelIds = group.models
+      .filter((record) => record.availabilityStatus === "active" && record.verificationStatus === "verified")
       .map((record) => record.modelId)
       .filter((modelId, index, list) => list.indexOf(modelId) === index);
     result[group.provider] = uniqueModelIds;
@@ -15,19 +16,19 @@ function buildProviderModelsFromRegistry(): Record<string, string[]> {
   return result;
 }
 
-// Provider model options synchronized with pricingRegistry (verified models only)
+// Provider model options synchronized with pricingRegistry (active verified models only)
 export const providerModels: Record<string, string[]> =
   buildProviderModelsFromRegistry();
 
 // Default models per provider (for UI pre-selection, guaranteed present in providerModels)
 export const defaultModels: Record<string, string> = {
-  openai: "gpt-4o-mini",
-  anthropic: "claude-3-haiku-20240307",
-  "google-gemini": "gemini-1.5-flash",
-  mistral: "mistral-large-2402",
-  deepseek: "deepseek-coder-v2",
-  groq: "llama-3.1-8b-instant",
-  together: "mixtral-8x7b",
+  openai: "gpt-6.2-sol",
+  anthropic: "claude-sonnet-5-5",
+  "google-gemini": "gemini-3.8-flash",
+  mistral: "mistral-small-latest",
+  deepseek: "deepseek-flash",
+  groq: "openai/gpt-oss-20b",
+  together: "deepseek-ai/DeepSeek-V4.1-Flash",
 };
 
 // Shared model registry — used by schema validation and UI
@@ -39,8 +40,14 @@ export function isModelSupportedForProvider(
 ): boolean {
   const models = modelRegistry[provider];
   if (!models || models.length === 0) return false;
-  const pricing = pricingRegistry.getModel(model);
-  return models.includes(model) && pricing !== undefined && pricing.provider === provider;
+  const pricing = pricingRegistry.getModel(model, provider);
+  return (
+    models.includes(model) &&
+    pricing !== undefined &&
+    pricing.provider === provider &&
+    pricing.availabilityStatus === "active" &&
+    pricing.verificationStatus === "verified"
+  );
 }
 
 export const costFormSchema = z.object({
